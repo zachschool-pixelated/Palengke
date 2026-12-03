@@ -2,7 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../controllers/auth_controller.dart';
 import '../../controllers/vendor_controller.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/order_model.dart';
@@ -20,21 +19,45 @@ class VendorPackingChecklistView extends StatefulWidget {
 
 class _VendorPackingChecklistViewState
     extends State<VendorPackingChecklistView> {
+  String? _stallId;
+  String? _loadError;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final stallId =
-          context.read<AuthController>().currentUser?.stallId ?? 'stall-1';
-      context.read<VendorController>().loadVendorWorkspace(stallId);
+      _loadVendorStall();
     });
+  }
+
+  Future<void> _loadVendorStall() async {
+    try {
+      final authGateway = context.read<AuthGateway>();
+      final vendorController = context.read<VendorController>();
+      final stallId = await authGateway.getVendorStallId();
+      if (stallId == null || stallId.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _loadError = 'This account does not have an approved vendor stall.';
+        });
+        return;
+      }
+      await vendorController.loadVendorWorkspace(stallId);
+      if (mounted) setState(() => _stallId = stallId);
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        setState(
+          () => _loadError =
+              error.message ?? 'Could not load vendor account details.',
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final vendor = context.watch<VendorController>();
-    final auth = context.watch<AuthController>();
-    final stallId = auth.currentUser?.stallId ?? 'stall-1';
+    final stallId = _stallId;
 
     return Scaffold(
       appBar: AppBar(
@@ -49,7 +72,9 @@ class _VendorPackingChecklistViewState
           IconButton(
             tooltip: 'Refresh Orders',
             icon: const Icon(Icons.refresh),
-            onPressed: () => vendor.loadVendorWorkspace(stallId),
+            onPressed: stallId == null
+                ? null
+                : () => vendor.loadVendorWorkspace(stallId),
           ),
           IconButton(
             tooltip: 'Sign Out',
@@ -57,7 +82,6 @@ class _VendorPackingChecklistViewState
             onPressed: () async {
               try {
                 await context.read<AuthGateway>().signOut();
-                await auth.signOut();
                 if (context.mounted) {
                   Navigator.pushReplacementNamed(context, AppRoutes.login);
                 }
@@ -72,14 +96,17 @@ class _VendorPackingChecklistViewState
           ),
         ],
       ),
-      body: vendor.isLoading
+      body: _loadError != null
+          ? Center(child: Text(_loadError!))
+          : stallId == null || vendor.isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                if (vendor.isUsingCachedOrders)
+                if (vendor.isUsingCachedOrders || vendor.loadError != null)
                   MaterialBanner(
-                    content: const Text(
-                      'Offline mode: Showing cached packing checklist.',
+                    content: Text(
+                      vendor.loadError ??
+                          'Offline mode: Showing cached packing checklist.',
                     ),
                     actions: [
                       TextButton(
@@ -174,9 +201,7 @@ class _OrderChecklistCard extends StatelessWidget {
                 title: Text(
                   '${item.quantity} ${item.product.unitLabel} — ${item.product.name}',
                 ),
-                subtitle: Text(
-                  '₱${item.lineTotal.toStringAsFixed(2)}',
-                ),
+                subtitle: Text('₱${item.lineTotal.toStringAsFixed(2)}'),
                 onChanged: isReady
                     ? null
                     : (checked) => onToggleItem(idx, checked ?? false),

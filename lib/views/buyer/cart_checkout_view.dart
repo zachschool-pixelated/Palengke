@@ -1,11 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../controllers/auth_controller.dart';
 import '../../controllers/order_controller.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/order_model.dart';
+import '../../models/user_model.dart';
 import '../widgets/app_logo.dart';
 
 /// Core Feature 2: Easy Pre-Order and Pickup Scheduler.
@@ -15,7 +16,6 @@ class CartCheckoutView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final orderCtrl = context.watch<OrderController>();
-    final auth = context.watch<AuthController>();
     final items = orderCtrl.cartItems;
 
     return Scaffold(
@@ -24,7 +24,9 @@ class CartCheckoutView extends StatelessWidget {
       ),
       body: items.isEmpty
           ? const Center(
-              child: Text('Your pre-order basket is empty. Pick a stall first!'),
+              child: Text(
+                'Your pre-order basket is empty. Pick a stall first!',
+              ),
             )
           : ListView(
               padding: const EdgeInsets.all(14),
@@ -134,10 +136,30 @@ class CartCheckoutView extends StatelessWidget {
                   onPressed: orderCtrl.isSubmitting
                       ? null
                       : () async {
-                          final buyer = auth.currentUser;
-                          if (buyer == null) return;
-                          final confirmed =
-                              await orderCtrl.submitPreOrder(buyer);
+                          final firebaseUser =
+                              FirebaseAuth.instance.currentUser;
+                          if (firebaseUser == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Sign in before placing an order.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                          final buyer = UserModel(
+                            id: firebaseUser.uid,
+                            name:
+                                firebaseUser.displayName ??
+                                firebaseUser.email ??
+                                'PalengkeGo buyer',
+                            phoneNumber: firebaseUser.phoneNumber ?? '',
+                            role: UserRole.buyer,
+                          );
+                          final confirmed = await orderCtrl.submitPreOrder(
+                            buyer,
+                          );
                           if (context.mounted && confirmed != null) {
                             Navigator.pushReplacementNamed(
                               context,

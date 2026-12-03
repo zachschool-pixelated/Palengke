@@ -10,46 +10,57 @@ import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
 import 'services/auth_service.dart';
 import 'services/firebase_auth_service.dart';
+import 'services/firestore_admin_service.dart';
+import 'services/firestore_market_repository.dart';
 import 'services/local_cache_service.dart';
 import 'services/market_repository.dart';
 import 'services/psgc_api_service.dart';
 
 /// Root application widget wiring MVC Services, Controllers, and Routes.
 class PalengkeGoApp extends StatelessWidget {
-  const PalengkeGoApp({super.key, this.authGateway});
+  const PalengkeGoApp({
+    super.key,
+    this.authGateway,
+    this.marketRepository,
+  });
 
   final AuthGateway? authGateway;
+  final MarketRepository? marketRepository;
 
   @override
   Widget build(BuildContext context) {
     final AuthService authService = MockPhoneAuthService();
     final AuthGateway firebaseAuthGateway =
         authGateway ?? FirebaseAuthService();
-    final MarketRepository marketRepository = InMemoryMarketRepository();
+    final MarketRepository repository =
+        marketRepository ?? FirestoreMarketRepository();
     final PsgcApiService psgcApiService = PsgcApiService();
     final LocalCacheService localCacheService = LocalCacheService();
 
     return MultiProvider(
       providers: [
         Provider<AuthGateway>.value(value: firebaseAuthGateway),
+        Provider<FirestoreAdminService>(
+          create: (_) => FirestoreAdminService(),
+        ),
         ChangeNotifierProvider(
           create: (_) => AuthController(authService: authService),
         ),
         ChangeNotifierProvider(
           create: (_) => StallBoardController(
-            repository: marketRepository,
+            repository: repository,
             psgcApiService: psgcApiService,
           ),
         ),
         ChangeNotifierProvider(
           create: (_) => OrderController(
-            repository: marketRepository,
+            repository: repository,
             cacheService: localCacheService,
           ),
         ),
         ChangeNotifierProvider(
           create: (_) => VendorController(
-            repository: marketRepository,
+            repository: repository,
             cacheService: localCacheService,
           ),
         ),

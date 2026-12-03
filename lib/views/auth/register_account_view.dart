@@ -34,20 +34,42 @@ class _RegisterAccountViewState extends State<RegisterAccountView> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
     try {
-      await context.read<AuthGateway>().createAccount(
+      final authGateway = context.read<AuthGateway>();
+      await authGateway.createAccount(
         displayName: _nameController.text,
         email: _emailController.text,
         password: _passwordController.text,
       );
       if (mounted) {
+        final destination = await authGateway.getDestination();
+        if (!mounted) return;
         Navigator.of(
           context,
-        ).pushNamedAndRemoveUntil(AppRoutes.marketBoard, (_) => false);
+        ).pushNamedAndRemoveUntil(
+          AppRoutes.homeFor(destination),
+          (_) => false,
+        );
       }
     } on FirebaseAuthException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(firebaseAuthErrorMessage(error))),
+        );
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.message ?? 'Could not save your account profile.',
+            ),
+          ),
+        );
+      }
+    } on StateError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
         );
       }
     } finally {

@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/order_model.dart';
@@ -19,14 +20,17 @@ class VendorController extends ChangeNotifier {
   List<OrderModel> _incomingOrders = [];
   bool _isLoading = false;
   bool _isUsingCachedOrders = false;
+  String? _loadError;
 
   List<ProductModel> get inventory => _inventory;
   List<OrderModel> get incomingOrders => _incomingOrders;
   bool get isLoading => _isLoading;
   bool get isUsingCachedOrders => _isUsingCachedOrders;
+  String? get loadError => _loadError;
 
   Future<void> loadVendorWorkspace(String stallId) async {
     _isLoading = true;
+    _loadError = null;
     notifyListeners();
     try {
       _inventory = await _repository.getProductsForStall(stallId);
@@ -34,8 +38,8 @@ class VendorController extends ChangeNotifier {
       _incomingOrders = remoteOrders;
       _isUsingCachedOrders = false;
       await _cacheService.cacheOrders(remoteOrders);
-    } catch (_) {
-      // Fall back to locally cached checklist when market signal drops.
+    } on FirebaseException catch (error) {
+      _loadError = error.message ?? 'Could not load vendor data from Firebase.';
       _incomingOrders = await _cacheService.loadCachedOrders();
       _isUsingCachedOrders = true;
     } finally {

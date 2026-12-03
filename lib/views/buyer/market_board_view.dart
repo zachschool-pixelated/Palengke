@@ -2,7 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../controllers/auth_controller.dart';
 import '../../controllers/order_controller.dart';
 import '../../controllers/stall_board_controller.dart';
 import '../../core/routes/app_routes.dart';
@@ -35,7 +34,6 @@ class _MarketBoardViewState extends State<MarketBoardView> {
   Widget build(BuildContext context) {
     final board = context.watch<StallBoardController>();
     final orderCtrl = context.watch<OrderController>();
-    final auth = context.watch<AuthController>();
     final stalls = board.filteredStalls;
 
     return Scaffold(
@@ -83,12 +81,17 @@ class _MarketBoardViewState extends State<MarketBoardView> {
             ],
           ),
           IconButton(
+            tooltip: 'Apply as a Vendor',
+            icon: const Icon(Icons.storefront_outlined),
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRoutes.vendorApplication),
+          ),
+          IconButton(
             tooltip: 'Sign Out',
             icon: const Icon(Icons.logout),
             onPressed: () async {
               try {
                 await context.read<AuthGateway>().signOut();
-                await auth.signOut();
                 if (context.mounted) {
                   Navigator.pushReplacementNamed(context, AppRoutes.login);
                 }
@@ -134,7 +137,10 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                       ...board.cities.map(
                         (city) => DropdownMenuItem<MarketLocationModel?>(
                           value: city,
-                          child: Text(city.name, overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            city.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ],
@@ -146,9 +152,7 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                   child: DropdownButtonFormField<MarketLocationModel?>(
                     initialValue: board.selectedBarangay,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Barangay',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Barangay'),
                     items: [
                       const DropdownMenuItem<MarketLocationModel?>(
                         value: null,
@@ -177,31 +181,29 @@ class _MarketBoardViewState extends State<MarketBoardView> {
             child: board.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : stalls.isEmpty
-                    ? const Center(
-                        child: Text('No matching market stalls found.'),
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.all(12),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
+                ? const Center(child: Text('No matching market stalls found.'))
+                : GridView.builder(
+                    padding: const EdgeInsets.all(12),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
                           childAspectRatio: 0.88,
                         ),
-                        itemCount: stalls.length,
-                        itemBuilder: (context, index) {
-                          final stall = stalls[index];
-                          return StallCard(
-                            stall: stall,
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              AppRoutes.stallDetail,
-                              arguments: stall,
-                            ),
-                          );
-                        },
-                      ),
+                    itemCount: stalls.length,
+                    itemBuilder: (context, index) {
+                      final stall = stalls[index];
+                      return StallCard(
+                        stall: stall,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.stallDetail,
+                          arguments: stall,
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

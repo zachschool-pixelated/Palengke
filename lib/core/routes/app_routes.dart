@@ -2,13 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/order_model.dart';
 import '../../models/stall_model.dart';
+import '../../services/firebase_auth_service.dart';
 import '../../views/auth/phone_login_view.dart';
 import '../../views/auth/register_account_view.dart';
+import '../../views/admin/admin_dashboard_view.dart';
 import '../../views/buyer/cart_checkout_view.dart';
 import '../../views/buyer/market_board_view.dart';
 import '../../views/buyer/order_confirmation_view.dart';
 import '../../views/buyer/stall_detail_view.dart';
 import '../../views/startup_loading_view.dart';
+import '../../views/vendor/vendor_application_view.dart';
 import '../../views/vendor/vendor_inventory_view.dart';
 import '../../views/vendor/vendor_packing_checklist_view.dart';
 
@@ -25,6 +28,19 @@ class AppRoutes {
   static const String orderConfirmation = '/order-confirmation';
   static const String vendorInventory = '/vendor-inventory';
   static const String vendorChecklist = '/vendor-checklist';
+  static const String vendorApplication = '/vendor-application';
+  static const String adminDashboard = '/admin';
+
+  static String homeFor(AuthDestination destination) {
+    switch (destination) {
+      case AuthDestination.buyer:
+        return marketBoard;
+      case AuthDestination.vendor:
+        return vendorInventory;
+      case AuthDestination.admin:
+        return adminDashboard;
+    }
+  }
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -34,6 +50,12 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const PhoneLoginView());
       case register:
         return MaterialPageRoute(builder: (_) => const RegisterAccountView());
+      case vendorApplication:
+        return MaterialPageRoute(
+          builder: (_) => const VendorApplicationView(),
+        );
+      case adminDashboard:
+        return MaterialPageRoute(builder: (_) => const AdminDashboardView());
       case marketBoard:
         return MaterialPageRoute(builder: (_) => const MarketBoardView());
       case stallDetail:

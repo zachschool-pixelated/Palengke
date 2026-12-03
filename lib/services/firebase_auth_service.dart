@@ -1,8 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../firebase_options.dart';
+
+enum AuthDestination { buyer, vendor, admin }
 
 abstract interface class AuthGateway {
   Future<void> signInWithEmailAndPassword({
@@ -20,14 +23,24 @@ abstract interface class AuthGateway {
 
   Future<void> sendPasswordResetEmail(String email);
 
+  Future<AuthDestination> getDestination();
+
+  Future<bool> hasSignedInUser();
+
+  Future<String?> getVendorStallId();
+
   Future<void> signOut();
 }
 
 class FirebaseAuthService implements AuthGateway {
+  static const _googleServerClientId =
+      '168900776953-4v9fir6l2mns21lob1798sm9rgepakpm.apps.googleusercontent.com';
+
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   Future<void>? _googleSignInInitialization;
 
   FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   @override
   Future<void> signInWithEmailAndPassword({
@@ -38,6 +51,7 @@ class FirebaseAuthService implements AuthGateway {
       email: email.trim(),
       password: password,
     );
+    await _ensureUserProfile();
   }
 
   @override
@@ -51,12 +65,14 @@ class FirebaseAuthService implements AuthGateway {
       password: password,
     );
     await credential.user?.updateDisplayName(displayName.trim());
+    await _ensureUserProfile();
   }
 
   @override
   Future<bool> signInWithGoogle() async {
     if (kIsWeb) {
       await _auth.signInWithPopup(GoogleAuthProvider());
+      await _ensureUserProfile();
       return true;
     }
 
@@ -76,6 +92,7 @@ class FirebaseAuthService implements AuthGateway {
         await _auth.signInWithCredential(
           GoogleAuthProvider.credential(idToken: idToken),
         );
+        await _ensureUserProfile();
         return true;
       case TargetPlatform.macOS:
       case TargetPlatform.linux:
@@ -95,7 +112,70 @@ class FirebaseAuthService implements AuthGateway {
       clientId: defaultTargetPlatform == TargetPlatform.iOS
           ? DefaultFirebaseOptions.ios.iosClientId
           : null,
+      serverClientId: _googleServerClientId,
     );
+  }
+
+  Future<void> _ensureUserProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('Sign in before creating a user profile.');
+    }
+
+    final profileRef = _firestore.collection('users').doc(user.uid);
+    await _firestore.runTransaction((transaction) async {
+      final profile = await transaction.get(profileRef);
+      final now = DateTime.now().toIso8601String();
+      if (profile.exists) {
+        transaction.update(profileRef, {
+          'email': user.email ?? '',
+          'displayName': user.displayName ?? '',
+          'lastSignInAt': now,
+        });
+      } else {
+        transaction.set(profileRef, {
+          'uid': user.uid,
+          'email': user.email ?? '',
+          'displayName': user.displayName ?? '',
+          'role': 'buyer',
+          'accountStatus': 'active',
+          'createdAt': now,
+          'lastSignInAt': now,
+        });
+      }
+    });
+  }
+
+  @override
+  Future<AuthDestination> getDestination() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('No signed-in account was found.');
+    }
+
+    final profile = await _firestore.collection('users').doc(user.uid).get();
+    final data = profile.data();
+    if (data?['accountStatus'] == 'suspended') {
+      throw StateError(
+        'This account is suspended. Contact the PalengkeGo administrator.',
+      );
+    }
+    final token = await user.getIdTokenResult(true);
+    if (token.claims?['admin'] == true) return AuthDestination.admin;
+    return data?['role'] == 'vendor'
+        ? AuthDestination.vendor
+        : AuthDestination.buyer;
+  }
+
+  @override
+  Future<bool> hasSignedInUser() async => _auth.currentUser != null;
+
+  @override
+  Future<String?> getVendorStallId() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    final profile = await _firestore.collection('users').doc(user.uid).get();
+    return profile.data()?['stallId'] as String?;
   }
 
   @override

@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function admin() {
+      return signedIn()
+        && request.auth.token.admin == true
+        && (!exists(userPath(request.auth.uid))
+          || get(userPath(request.auth.uid)).data.accountStatus != 'suspended');
+    }
+
+    function activeAccount() {
+      return signedIn()
+        && (!exists(userPath(request.auth.uid))
+          || get(userPath(request.auth.uid)).data.accountStatus != 'suspended');
+    }
+
+    function ownsStall(stallId) {
+      let stallPath = /databases/$(database)/documents/stalls/$(stallId);
+      return activeAccount()
+        && exists(stallPath)
+        && get(stallPath).data.vendorId == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow get: if admin() || (activeAccount() && request.auth.uid == uid);
+      allow list: if admin();
+      allow create: if activeAccount()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'buyer'
+        && request.resource.data.accountStatus == 'active';
+      allow update: if admin()
+        || (activeAccount()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'email', 'lastSignInAt']));
+      allow delete: if admin();
+    }
+
+    match /vendorApplications/{uid} {
+      allow get: if admin() || (activeAccount() && request.auth.uid == uid);
+      allow list: if admin();
+      allow create: if activeAccount()
+        && request.auth.uid == uid
+        && request.resource.data.applicantId == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.idProofPath
+          == 'vendor-applications/' + uid + '/id-proof'
+        && request.resource.data.stallProofPath
+          == 'vendor-applications/' + uid + '/stall-proof'
+        && !exists(/databases/$(database)/documents/vendorApplications/$(uid));
+      allow update, delete: if admin();
+    }
+
+    match /stalls/{stallId} {
+      allow read: if admin() || activeAccount();
+      allow create, update, delete: if admin();
+    }
+
+    match /products/{productId} {
+      allow read: if admin()
+        || (activeAccount()
+          && exists(/databases/$(database)/documents/stalls/$(resource.data.stallId))
+          && get(/databases/$(database)/documents/stalls/$(resource.data.stallId)).data.isOpen == true)
+        || ownsStall(resource.data.stallId);
+      allow create: if admin()
+        || (activeAccount()
+          && request.resource.data.stallId is string
+          && ownsStall(request.resource.data.stallId));
+      allow update: if admin()
+        || (activeAccount()
+          && request.resource.data.stallId == resource.data.stallId
+          && ownsStall(resource.data.stallId))
+        || (activeAccount()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['stockCount', 'updatedAt', 'lastOrderId'])
+          && request.resource.data.stockCount is int
+          && request.resource.data.stockCount >= 0
+          && request.resource.data.stockCount < resource.data.stockCount
+          && request.resource.data.lastOrderId is string
+          && !exists(
+            /databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)
+          )
+          && getAfter(
+            /databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)
+          ).data.buyerId == request.auth.uid
+          && getAfter(
+            /databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)
+          ).data.productQuantities[productId] is int
+          && resource.data.stockCount - request.resource.data.stockCount
+            == getAfter(
+              /databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)
+            ).data.productQuantities[productId]);
+      allow delete: if admin()
+        || (activeAccount() && ownsStall(resource.data.stallId));
+    }
+
+    match /orders/{orderId} {
+      allow read: if admin()
+        || (activeAccount() && resource.data.buyerId == request.auth.uid)
+        || ownsStall(resource.data.stallId);
+      allow create: if activeAccount()
+        && request.resource.data.id == orderId
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.stallId is string;
+      allow update: if admin()
+        || (ownsStall(resource.data.stallId)
+          && request.resource.data.buyerId == resource.data.buyerId
+          && request.resource.data.stallId == resource.data.stallId
+          && request.resource.data.items == resource.data.items
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['packedItems', 'status']));
+      allow delete: if admin();
+    }
+  }
+}

@@ -3,10 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'package:palengkego/app.dart';
+import 'package:palengkego/core/routes/app_routes.dart';
 import 'package:palengkego/models/order_item_model.dart';
 import 'package:palengkego/models/order_model.dart';
 import 'package:palengkego/models/product_model.dart';
+import 'package:palengkego/services/firestore_admin_service.dart';
 import 'package:palengkego/services/firebase_auth_service.dart';
+import 'package:palengkego/services/market_repository.dart';
 
 void main() {
   testWidgets('PalengkeGo opens with branded loading screen', (tester) async {
@@ -21,7 +24,12 @@ void main() {
     tester,
   ) async {
     final authGateway = _FakeAuthGateway();
-    await tester.pumpWidget(PalengkeGoApp(authGateway: authGateway));
+    await tester.pumpWidget(
+      PalengkeGoApp(
+        authGateway: authGateway,
+        marketRepository: InMemoryMarketRepository(),
+      ),
+    );
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
@@ -54,7 +62,12 @@ void main() {
     tester,
   ) async {
     final authGateway = _FakeAuthGateway();
-    await tester.pumpWidget(PalengkeGoApp(authGateway: authGateway));
+    await tester.pumpWidget(
+      PalengkeGoApp(
+        authGateway: authGateway,
+        marketRepository: InMemoryMarketRepository(),
+      ),
+    );
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
@@ -78,7 +91,12 @@ void main() {
     tester,
   ) async {
     final authGateway = _FakeAuthGateway();
-    await tester.pumpWidget(PalengkeGoApp(authGateway: authGateway));
+    await tester.pumpWidget(
+      PalengkeGoApp(
+        authGateway: authGateway,
+        marketRepository: InMemoryMarketRepository(),
+      ),
+    );
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
@@ -92,30 +110,35 @@ void main() {
     );
   });
 
-  testWidgets('Google sign-in cancellation after account selection is visible', (
-    tester,
-  ) async {
-    final authGateway = _FakeAuthGateway()
-      ..googleSignInError = const GoogleSignInException(
-        code: GoogleSignInExceptionCode.canceled,
+  testWidgets(
+    'Google sign-in cancellation after account selection is visible',
+    (tester) async {
+      final authGateway = _FakeAuthGateway()
+        ..googleSignInError = const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[16] Account reauth failed.',
+        );
+      await tester.pumpWidget(
+        PalengkeGoApp(
+          authGateway: authGateway,
+          marketRepository: InMemoryMarketRepository(),
+        ),
       );
-    await tester.pumpWidget(PalengkeGoApp(authGateway: authGateway));
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Continue with Google'));
-    await tester.pump();
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pump();
 
-    expect(
-      find.text(
-        'Google sign-in was canceled. If you selected an account, check that this app’s SHA-1 is registered in Firebase.',
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.text('Google sign-in did not finish: [16] Account reauth failed.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Register Account opens the registration form', (tester) async {
-    await tester.pumpWidget(const PalengkeGoApp());
+    await tester.pumpWidget(PalengkeGoApp(authGateway: _FakeAuthGateway()));
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Register Account'));
@@ -140,7 +163,12 @@ void main() {
     tester,
   ) async {
     final authGateway = _FakeAuthGateway();
-    await tester.pumpWidget(PalengkeGoApp(authGateway: authGateway));
+    await tester.pumpWidget(
+      PalengkeGoApp(
+        authGateway: authGateway,
+        marketRepository: InMemoryMarketRepository(),
+      ),
+    );
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Register Account'));
@@ -193,9 +221,86 @@ void main() {
     expect(order.serviceFee, 5.0);
     expect(order.totalAmount, 175.0);
   });
+
+  test('Order packed-item state round-trips separately from order lines', () {
+    final product = ProductModel(
+      id: 'p1',
+      stallId: 's1',
+      name: 'Kamatis',
+      unitLabel: 'kg',
+      pricePerUnit: 85,
+      stockCount: 10,
+      updatedAt: DateTime(2026, 11, 16),
+    );
+    final order = OrderModel(
+      id: 'ORD-1',
+      buyerId: 'b1',
+      buyerName: 'Juan',
+      buyerPhone: '09171234567',
+      stallId: 's1',
+      stallName: 'Ate Maria',
+      items: [OrderItemModel(product: product, quantity: 2)],
+      pickupTimeLabel: '7:00 AM',
+      paymentMethod: PaymentMethod.mobileWallet,
+      createdAt: DateTime(2026, 11, 16),
+    );
+
+    final serialized = order.toJson();
+    expect(serialized['productQuantities'], {'p1': 2});
+    expect(
+      OrderModel.fromJson({
+        ...serialized,
+        'packedItems': {'p1': true},
+      }).allItemsPacked,
+      isTrue,
+    );
+  });
+
+  test('Signed-in destinations map to the correct app sections', () {
+    expect(AppRoutes.homeFor(AuthDestination.buyer), AppRoutes.marketBoard);
+    expect(
+      AppRoutes.homeFor(AuthDestination.vendor),
+      AppRoutes.vendorInventory,
+    );
+    expect(AppRoutes.homeFor(AuthDestination.admin), AppRoutes.adminDashboard);
+  });
+
+  test('Admin report summary totals only completed orders', () {
+    final product = ProductModel(
+      id: 'p1',
+      stallId: 's1',
+      name: 'Kamatis',
+      unitLabel: 'kg',
+      pricePerUnit: 85,
+      stockCount: 10,
+      updatedAt: DateTime(2026, 11, 16),
+    );
+    final completed = OrderModel(
+      id: 'ORD-1',
+      buyerId: 'b1',
+      buyerName: 'Juan',
+      buyerPhone: '09171234567',
+      stallId: 's1',
+      stallName: 'Ate Maria',
+      items: [OrderItemModel(product: product, quantity: 2)],
+      pickupTimeLabel: '7:00 AM',
+      paymentMethod: PaymentMethod.mobileWallet,
+      status: OrderStatus.completed,
+      createdAt: DateTime(2026, 11, 16),
+    );
+    final pending = completed.copyWith(status: OrderStatus.pending);
+
+    final summary = AdminReportSummary.fromOrders([completed, pending]);
+
+    expect(summary.orderCount, 2);
+    expect(summary.completedOrders, 1);
+    expect(summary.pendingOrders, 1);
+    expect(summary.completedSales, 175);
+  });
 }
 
 class _FakeAuthGateway implements AuthGateway {
+  bool hasUser = false;
   String? lastSignedInEmail;
   String? lastPasswordResetEmail;
   int googleSignInCount = 0;
@@ -210,6 +315,7 @@ class _FakeAuthGateway implements AuthGateway {
     required String email,
     required String password,
   }) async {
+    hasUser = true;
     createdAccountDisplayName = displayName;
     createdAccountEmail = email;
     createdAccountPassword = password;
@@ -225,6 +331,7 @@ class _FakeAuthGateway implements AuthGateway {
     required String email,
     required String password,
   }) async {
+    hasUser = true;
     lastSignedInEmail = email;
   }
 
@@ -232,9 +339,21 @@ class _FakeAuthGateway implements AuthGateway {
   Future<bool> signInWithGoogle() async {
     googleSignInCount++;
     if (googleSignInError != null) throw googleSignInError!;
+    hasUser = true;
     return true;
   }
 
   @override
-  Future<void> signOut() async {}
+  Future<AuthDestination> getDestination() async => AuthDestination.buyer;
+
+  @override
+  Future<bool> hasSignedInUser() async => hasUser;
+
+  @override
+  Future<String?> getVendorStallId() async => null;
+
+  @override
+  Future<void> signOut() async {
+    hasUser = false;
+  }
 }

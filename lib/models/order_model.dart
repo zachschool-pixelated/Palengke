@@ -85,6 +85,14 @@ class OrderModel {
         'stallId': stallId,
         'stallName': stallName,
         'items': items.map((e) => e.toJson()).toList(),
+        'productQuantities': {
+          for (final item in items)
+            item.product.id: item.quantity,
+        },
+        'packedItems': {
+          for (final item in items)
+            if (item.isPacked) item.product.id: true,
+        },
         'pickupTimeLabel': pickupTimeLabel,
         'paymentMethod': paymentMethod.name,
         'serviceFee': serviceFee,
@@ -92,22 +100,33 @@ class OrderModel {
         'createdAt': createdAt.toIso8601String(),
       };
 
-  factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
-        id: json['id'] as String,
-        buyerId: json['buyerId'] as String,
-        buyerName: json['buyerName'] as String,
-        buyerPhone: json['buyerPhone'] as String,
-        stallId: json['stallId'] as String,
-        stallName: json['stallName'] as String,
-        items: (json['items'] as List<dynamic>)
-            .map((e) => OrderItemModel.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        pickupTimeLabel: json['pickupTimeLabel'] as String,
-        paymentMethod: PaymentMethod.values.byName(
-          json['paymentMethod'] as String,
-        ),
-        serviceFee: (json['serviceFee'] as num).toDouble(),
-        status: OrderStatus.values.byName(json['status'] as String),
-        createdAt: DateTime.parse(json['createdAt'] as String),
-      );
+  factory OrderModel.fromJson(Map<String, dynamic> json) {
+    final packedItems =
+        json['packedItems'] as Map<String, dynamic>? ?? const {};
+    final items = (json['items'] as List<dynamic>)
+        .map((value) => OrderItemModel.fromJson(value as Map<String, dynamic>))
+        .map(
+          (item) => item.copyWith(
+            isPacked:
+                item.isPacked || packedItems[item.product.id] == true,
+          ),
+        )
+        .toList();
+    return OrderModel(
+      id: json['id'] as String,
+      buyerId: json['buyerId'] as String,
+      buyerName: json['buyerName'] as String,
+      buyerPhone: json['buyerPhone'] as String,
+      stallId: json['stallId'] as String,
+      stallName: json['stallName'] as String,
+      items: items,
+      pickupTimeLabel: json['pickupTimeLabel'] as String,
+      paymentMethod: PaymentMethod.values.byName(
+        json['paymentMethod'] as String,
+      ),
+      serviceFee: (json['serviceFee'] as num).toDouble(),
+      status: OrderStatus.values.byName(json['status'] as String),
+      createdAt: DateTime.parse(json['createdAt'] as String),
+    );
+  }
 }

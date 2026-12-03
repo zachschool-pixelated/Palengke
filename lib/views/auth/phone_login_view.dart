@@ -35,10 +35,24 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
     );
   }
 
-  void _openMarketBoard() {
-    Navigator.of(
-      context,
-    ).pushNamedAndRemoveUntil(AppRoutes.marketBoard, (_) => false);
+  Future<void> _openHome() async {
+    try {
+      final destination = await context.read<AuthGateway>().getDestination();
+      if (mounted) {
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          AppRoutes.homeFor(destination),
+          (_) => false,
+        );
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(
+          error.message ?? 'Could not load your account permissions.',
+        );
+      }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message);
+    }
   }
 
   Future<void> _handleSignIn() async {
@@ -49,9 +63,13 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
         email: _emailController.text,
         password: _passwordController.text,
       );
-      if (mounted) _openMarketBoard();
+      if (mounted) await _openHome();
     } on FirebaseAuthException catch (error) {
       if (mounted) _showMessage(firebaseAuthErrorMessage(error));
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not load your account profile.');
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -61,15 +79,20 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
     setState(() => _isLoading = true);
     try {
       final signedIn = await context.read<AuthGateway>().signInWithGoogle();
-      if (mounted && signedIn) _openMarketBoard();
+      if (mounted && signedIn) await _openHome();
     } on FirebaseAuthException catch (error) {
       if (mounted) _showMessage(firebaseAuthErrorMessage(error));
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not load your account profile.');
+      }
     } on GoogleSignInException catch (error) {
       if (mounted) {
+        final details = error.description;
         _showMessage(
-          error.code == GoogleSignInExceptionCode.canceled
-              ? 'Google sign-in was canceled. If you selected an account, check that this app’s SHA-1 is registered in Firebase.'
-              : error.description ?? 'Google sign-in failed.',
+          details == null
+              ? 'Google sign-in did not finish. Check the Firebase Google OAuth configuration and try again.'
+              : 'Google sign-in did not finish: $details',
         );
       }
     } on PlatformException catch (error) {

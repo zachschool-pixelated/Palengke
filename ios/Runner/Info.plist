@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>GIDClientID</key>
 	<string>168900776953-iscaurnlu6kvj12v7epcbbgd8pmpct5b.apps.googleusercontent.com</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PalengkeGo needs photo access so vendors can submit verification documents.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
