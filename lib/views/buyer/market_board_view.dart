@@ -1,0 +1,210 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../controllers/auth_controller.dart';
+import '../../controllers/order_controller.dart';
+import '../../controllers/stall_board_controller.dart';
+import '../../core/routes/app_routes.dart';
+import '../../models/market_location_model.dart';
+import '../../services/firebase_auth_service.dart';
+import '../widgets/app_logo.dart';
+import '../widgets/category_chip_bar.dart';
+import '../widgets/stall_card.dart';
+
+/// Core Feature 1: Daily Stall and Price Board.
+/// Displays participating wet market stalls categorized by section and PSGC location.
+class MarketBoardView extends StatefulWidget {
+  const MarketBoardView({super.key});
+
+  @override
+  State<MarketBoardView> createState() => _MarketBoardViewState();
+}
+
+class _MarketBoardViewState extends State<MarketBoardView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<StallBoardController>().initializeBoard();
+      context.read<OrderController>().loadLastPickupStub();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final board = context.watch<StallBoardController>();
+    final orderCtrl = context.watch<OrderController>();
+    final auth = context.watch<AuthController>();
+    final stalls = board.filteredStalls;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const BrandedAppBarTitle(title: 'PalengkeGo Stall Board'),
+        actions: [
+          if (orderCtrl.lastConfirmedOrder != null)
+            IconButton(
+              tooltip: 'Latest Pickup Stub',
+              icon: const Icon(Icons.receipt_long),
+              onPressed: () {
+                Navigator.pushNamed(
+                  context,
+                  AppRoutes.orderConfirmation,
+                  arguments: orderCtrl.lastConfirmedOrder,
+                );
+              },
+            ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Pre-Order Basket',
+                icon: const Icon(Icons.shopping_basket_outlined),
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.cartCheckout),
+              ),
+              if (orderCtrl.totalItemCount > 0)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: CircleAvatar(
+                    radius: 9,
+                    backgroundColor: Colors.amber.shade700,
+                    child: Text(
+                      '${orderCtrl.totalItemCount}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          IconButton(
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              try {
+                await context.read<AuthGateway>().signOut();
+                await auth.signOut();
+                if (context.mounted) {
+                  Navigator.pushReplacementNamed(context, AppRoutes.login);
+                }
+              } on FirebaseAuthException catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(firebaseAuthErrorMessage(error))),
+                  );
+                }
+              }
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search stall, wet market, or section...',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: board.updateSearchQuery,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<MarketLocationModel?>(
+                    initialValue: board.selectedCity,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'PSGC City / Municipality',
+                    ),
+                    items: [
+                      const DropdownMenuItem<MarketLocationModel?>(
+                        value: null,
+                        child: Text('All Cities'),
+                      ),
+                      ...board.cities.map(
+                        (city) => DropdownMenuItem<MarketLocationModel?>(
+                          value: city,
+                          child: Text(city.name, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                    onChanged: board.selectCity,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<MarketLocationModel?>(
+                    initialValue: board.selectedBarangay,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Barangay',
+                    ),
+                    items: [
+                      const DropdownMenuItem<MarketLocationModel?>(
+                        value: null,
+                        child: Text('All Barangays'),
+                      ),
+                      ...board.barangays.map(
+                        (b) => DropdownMenuItem<MarketLocationModel?>(
+                          value: b,
+                          child: Text(b.name, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                    onChanged: board.selectBarangay,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          CategoryChipBar(
+            selectedSection: board.selectedSection,
+            onSelected: board.selectSection,
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: board.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : stalls.isEmpty
+                    ? const Center(
+                        child: Text('No matching market stalls found.'),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.88,
+                        ),
+                        itemCount: stalls.length,
+                        itemBuilder: (context, index) {
+                          final stall = stalls[index];
+                          return StallCard(
+                            stall: stall,
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.stallDetail,
+                              arguments: stall,
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}

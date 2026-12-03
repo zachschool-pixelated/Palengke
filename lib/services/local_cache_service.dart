@@ -1,0 +1,42 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/order_model.dart';
+
+/// Offline-first local cache using SharedPreferences.
+/// Keeps vendor packing checklists and customer pickup stubs accessible
+/// during intermittent mobile connectivity inside wet markets.
+class LocalCacheService {
+  static const String _ordersKey = 'palengkego_cached_orders_v1';
+  static const String _lastPickupStubKey = 'palengkego_last_pickup_stub_v1';
+
+  Future<void> cacheOrders(List<OrderModel> orders) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(orders.map((o) => o.toJson()).toList());
+    await prefs.setString(_ordersKey, encoded);
+  }
+
+  Future<List<OrderModel>> loadCachedOrders() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_ordersKey);
+    if (raw == null || raw.isEmpty) return const [];
+
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .map((e) => OrderModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> saveLastPickupStub(OrderModel order) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastPickupStubKey, jsonEncode(order.toJson()));
+  }
+
+  Future<OrderModel?> loadLastPickupStub() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_lastPickupStubKey);
+    if (raw == null || raw.isEmpty) return null;
+    return OrderModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+}

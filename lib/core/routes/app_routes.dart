@@ -1,0 +1,59 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/order_model.dart';
+import '../../models/stall_model.dart';
+import '../../views/auth/phone_login_view.dart';
+import '../../views/auth/register_account_view.dart';
+import '../../views/buyer/cart_checkout_view.dart';
+import '../../views/buyer/market_board_view.dart';
+import '../../views/buyer/order_confirmation_view.dart';
+import '../../views/buyer/stall_detail_view.dart';
+import '../../views/startup_loading_view.dart';
+import '../../views/vendor/vendor_inventory_view.dart';
+import '../../views/vendor/vendor_packing_checklist_view.dart';
+
+/// Central named route registry for Navigator transitions.
+class AppRoutes {
+  AppRoutes._();
+
+  static const String splash = '/';
+  static const String login = '/login';
+  static const String register = '/register';
+  static const String marketBoard = '/market-board';
+  static const String stallDetail = '/stall-detail';
+  static const String cartCheckout = '/cart-checkout';
+  static const String orderConfirmation = '/order-confirmation';
+  static const String vendorInventory = '/vendor-inventory';
+  static const String vendorChecklist = '/vendor-checklist';
+
+  static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    switch (settings.name) {
+      case splash:
+        return MaterialPageRoute(builder: (_) => const StartupLoadingView());
+      case login:
+        return MaterialPageRoute(builder: (_) => const PhoneLoginView());
+      case register:
+        return MaterialPageRoute(builder: (_) => const RegisterAccountView());
+      case marketBoard:
+        return MaterialPageRoute(builder: (_) => const MarketBoardView());
+      case stallDetail:
+        final stall = settings.arguments as StallModel;
+        return MaterialPageRoute(builder: (_) => StallDetailView(stall: stall));
+      case cartCheckout:
+        return MaterialPageRoute(builder: (_) => const CartCheckoutView());
+      case orderConfirmation:
+        final order = settings.arguments as OrderModel;
+        return MaterialPageRoute(
+          builder: (_) => OrderConfirmationView(order: order),
+        );
+      case vendorInventory:
+        return MaterialPageRoute(builder: (_) => const VendorInventoryView());
+      case vendorChecklist:
+        return MaterialPageRoute(
+          builder: (_) => const VendorPackingChecklistView(),
+        );
+      default:
+        return MaterialPageRoute(builder: (_) => const PhoneLoginView());
+    }
+  }
+}

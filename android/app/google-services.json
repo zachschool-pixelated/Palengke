@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "168900776953",
+    "project_id": "palengkego-20e41",
+    "storage_bucket": "palengkego-20e41.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:168900776953:android:a101a9bbf2d3389c36a328",
+        "android_client_info": {
+          "package_name": "com.example.palengkego"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "168900776953-41hbfl1rb5ou9bf21oa5ii0g75fb9khp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.palengkego",
+            "certificate_hash": "ed01c4a17c9870b6c929c25e5096c29abd7ee64c"
+          }
+        },
+        {
+          "client_id": "168900776953-4v9fir6l2mns21lob1798sm9rgepakpm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAiChR_m5WhkgMgaZWa96khk1lwS5OQU80"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "168900776953-2cc40jd28ac4ii83906smfqgo37agq39.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "168900776953-iscaurnlu6kvj12v7epcbbgd8pmpct5b.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.palengkego"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
