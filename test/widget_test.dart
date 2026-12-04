@@ -1,17 +1,99 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:palengkego/app.dart';
+import 'package:palengkego/controllers/order_controller.dart';
+import 'package:palengkego/controllers/stall_board_controller.dart';
 import 'package:palengkego/core/routes/app_routes.dart';
+import 'package:palengkego/models/admin_audit_log_model.dart';
+import 'package:palengkego/models/market_location_model.dart';
 import 'package:palengkego/models/order_item_model.dart';
 import 'package:palengkego/models/order_model.dart';
 import 'package:palengkego/models/product_model.dart';
+import 'package:palengkego/services/local_cache_service.dart';
 import 'package:palengkego/services/firestore_admin_service.dart';
 import 'package:palengkego/services/firebase_auth_service.dart';
 import 'package:palengkego/services/market_repository.dart';
+import 'package:palengkego/services/psgc_api_service.dart';
+import 'package:palengkego/views/buyer/market_board_view.dart';
+import 'package:palengkego/views/widgets/stall_image_view.dart';
+import 'package:palengkego/models/stall_model.dart';
+import 'package:palengkego/views/admin/widgets/admin_search.dart';
 
 void main() {
+  test('admin search matches terms without case or surrounding whitespace', () {
+    expect(adminSearchMatches('  TAGUM ', ['Davao', 'City of Tagum']), isTrue);
+    expect(adminSearchMatches('seafood', ['Fresh vegetables']), isFalse);
+    expect(adminSearchMatches('  ', ['Any value']), isTrue);
+  });
+
+  test('admin audit log parses Firestore date values', () {
+    final createdAt = DateTime.utc(2026, 12, 4, 12);
+    final log = AdminAuditLogModel.fromJson('log-1', {
+      'action': 'user_suspended',
+      'actorUid': 'admin-1',
+      'actorEmail': 'admin@example.com',
+      'targetType': 'user',
+      'targetId': 'user-1',
+      'targetName': 'Market User',
+      'details': 'Account access suspended.',
+      'createdAt': createdAt.toIso8601String(),
+    });
+
+    expect(log.id, 'log-1');
+    expect(log.createdAt, createdAt);
+    expect(log.targetName, 'Market User');
+  });
+
+  testWidgets('stalls without an image use their section sample image', (
+    tester,
+  ) async {
+    const stall = StallModel(
+      id: 'stall-test',
+      vendorId: 'vendor-test',
+      name: 'Test seafood stall',
+      section: MarketSection.seafood,
+      marketName: 'Test market',
+      city: 'Davao',
+      barangay: 'Agdao',
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(height: 190, child: StallImageView(stall: stall)),
+      ),
+    );
+    await tester.pump();
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.image, isA<AssetImage>());
+    expect(
+      (image.image as AssetImage).assetName,
+      'assets/images/stalls/seafood.png',
+    );
+  });
+
+  testWidgets('only buyers can apply to become vendors from the market board', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final buyerGateway = _FakeAuthGateway();
+    await tester.pumpWidget(_marketBoardApp(buyerGateway));
+    await tester.pump();
+
+    expect(find.byTooltip('Apply as a Vendor'), findsOneWidget);
+
+    final adminGateway = _FakeAuthGateway()
+      ..destination = AuthDestination.admin;
+    await tester.pumpWidget(_marketBoardApp(adminGateway));
+    await tester.pump();
+
+    expect(find.byTooltip('Apply as a Vendor'), findsNothing);
+  });
+
   testWidgets('PalengkeGo opens with branded loading screen', (tester) async {
     await tester.pumpWidget(const PalengkeGoApp());
 
@@ -299,8 +381,39 @@ void main() {
   });
 }
 
+Widget _marketBoardApp(_FakeAuthGateway authGateway) {
+  final repository = InMemoryMarketRepository();
+  return MultiProvider(
+    providers: [
+      Provider<AuthGateway>.value(value: authGateway),
+      ChangeNotifierProvider(
+        create: (_) => StallBoardController(
+          repository: repository,
+          psgcApiService: _FakePsgcApiService(),
+        ),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => OrderController(
+          repository: repository,
+          cacheService: LocalCacheService(),
+        ),
+      ),
+    ],
+    child: MaterialApp(
+      home: MarketBoardView(key: ValueKey(authGateway.destination.name)),
+    ),
+  );
+}
+
+class _FakePsgcApiService extends PsgcApiService {
+  @override
+  Future<List<MarketLocationModel>> fetchCities({String? regionCode}) async =>
+      const [];
+}
+
 class _FakeAuthGateway implements AuthGateway {
   bool hasUser = false;
+  AuthDestination destination = AuthDestination.buyer;
   String? lastSignedInEmail;
   String? lastPasswordResetEmail;
   int googleSignInCount = 0;
@@ -344,7 +457,7 @@ class _FakeAuthGateway implements AuthGateway {
   }
 
   @override
-  Future<AuthDestination> getDestination() async => AuthDestination.buyer;
+  Future<AuthDestination> getDestination() async => destination;
 
   @override
   Future<bool> hasSignedInUser() async => hasUser;

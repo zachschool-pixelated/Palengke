@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import '../models/admin_audit_log_model.dart';
 import '../models/order_model.dart';
 import '../models/stall_model.dart';
 import '../models/vendor_application_model.dart';
@@ -11,13 +13,16 @@ class FirestoreAdminService {
   FirestoreAdminService({
     this.firestore,
     this.storage,
+    this.auth,
   });
 
   final FirebaseFirestore? firestore;
   final FirebaseStorage? storage;
+  final FirebaseAuth? auth;
 
   FirebaseFirestore get _db => firestore ?? FirebaseFirestore.instance;
   FirebaseStorage get _files => storage ?? FirebaseStorage.instance;
+  FirebaseAuth get _auth => auth ?? FirebaseAuth.instance;
 
   Future<Uint8List?> downloadApplicationProof(String path) {
     return _files.ref(path).getData(10 * 1024 * 1024);
@@ -39,6 +44,63 @@ class FirestoreAdminService {
         .get();
     return snapshot.docs
         .map((doc) => VendorApplicationModel.fromJson(doc.id, doc.data()))
+        .toList();
+  }
+
+  Future<AdminOverviewSummary> getOverviewSummary() async {
+    final today = DateTime.now();
+    final startOfDay = DateTime(today.year, today.month, today.day);
+    final startOfTomorrow = startOfDay.add(const Duration(days: 1));
+    final vendorProfiles = _db
+        .collection('users')
+        .where('role', isEqualTo: 'vendor')
+        .get();
+    final counts = await Future.wait<int>([
+      _db
+          .collection('vendorApplications')
+          .where('status', isEqualTo: VendorApplicationStatus.pending.name)
+          .count()
+          .get()
+          .then((snapshot) => snapshot.count ?? 0),
+      _db
+          .collection('stalls')
+          .where('isOpen', isEqualTo: true)
+          .count()
+          .get()
+          .then((snapshot) => snapshot.count ?? 0),
+      _db
+          .collection('orders')
+          .where(
+            'createdAt',
+            isGreaterThanOrEqualTo: startOfDay.toIso8601String(),
+          )
+          .where(
+            'createdAt',
+            isLessThan: startOfTomorrow.toIso8601String(),
+          )
+          .count()
+          .get()
+          .then((snapshot) => snapshot.count ?? 0),
+    ]);
+    final vendors = await vendorProfiles;
+    return AdminOverviewSummary(
+      pendingApplications: counts[0],
+      activeVendors: vendors.docs
+          .where((doc) => doc.data()['accountStatus'] != 'suspended')
+          .length,
+      openStalls: counts[1],
+      ordersToday: counts[2],
+    );
+  }
+
+  Future<List<AdminAuditLogModel>> getAdminAuditLogs() async {
+    final snapshot = await _db
+        .collection('adminAuditLogs')
+        .orderBy('createdAt', descending: true)
+        .limit(100)
+        .get();
+    return snapshot.docs
+        .map((doc) => AdminAuditLogModel.fromJson(doc.id, doc.data()))
         .toList();
   }
 
@@ -83,6 +145,20 @@ class FirestoreAdminService {
       };
 
       transaction.update(applicationRef, reviewData);
+      transaction.set(
+        _db.collection('adminAuditLogs').doc(),
+        _auditEntry(
+          action: approve
+              ? 'vendor_application_approved'
+              : 'vendor_application_rejected',
+          targetType: 'vendor_application',
+          targetId: application.applicantId,
+          targetName: application.stallName,
+          details: note.trim().isEmpty
+              ? 'Application ${approve ? 'approved' : 'rejected'}.'
+              : note.trim(),
+        ),
+      );
       if (approve) {
         transaction.set(
           userRef,
@@ -121,9 +197,33 @@ class FirestoreAdminService {
         .toList();
   }
 
-  Future<void> setUserSuspended(String uid, {required bool suspended}) {
-    return _db.collection('users').doc(uid).update({
-      'accountStatus': suspended ? 'suspended' : 'active',
+  Future<void> setUserSuspended(
+    String uid, {
+    required String targetName,
+    required bool suspended,
+  }) async {
+    final userRef = _db.collection('users').doc(uid);
+    final auditRef = _db.collection('adminAuditLogs').doc();
+    await _db.runTransaction((transaction) async {
+      final current = await transaction.get(userRef);
+      if (!current.exists) throw StateError('User profile not found.');
+      final nextStatus = suspended ? 'suspended' : 'active';
+      if (current.data()?['accountStatus'] == nextStatus) {
+        throw StateError(
+          'This account is already ${suspended ? 'suspended' : 'active'}.',
+        );
+      }
+      transaction.update(userRef, {'accountStatus': nextStatus});
+      transaction.set(
+        auditRef,
+        _auditEntry(
+          action: suspended ? 'user_suspended' : 'user_restored',
+          targetType: 'user',
+          targetId: uid,
+          targetName: targetName,
+          details: 'Account access ${suspended ? 'suspended' : 'restored'}.',
+        ),
+      );
     });
   }
 
@@ -134,8 +234,33 @@ class FirestoreAdminService {
         .toList();
   }
 
-  Future<void> setStallOpen(String stallId, {required bool isOpen}) {
-    return _db.collection('stalls').doc(stallId).update({'isOpen': isOpen});
+  Future<void> setStallOpen(
+    String stallId, {
+    required String targetName,
+    required bool isOpen,
+  }) async {
+    final stallRef = _db.collection('stalls').doc(stallId);
+    final auditRef = _db.collection('adminAuditLogs').doc();
+    await _db.runTransaction((transaction) async {
+      final current = await transaction.get(stallRef);
+      if (!current.exists) throw StateError('Stall not found.');
+      if (current.data()?['isOpen'] == isOpen) {
+        throw StateError(
+          'This stall is already ${isOpen ? 'open' : 'closed'}.',
+        );
+      }
+      transaction.update(stallRef, {'isOpen': isOpen});
+      transaction.set(
+        auditRef,
+        _auditEntry(
+          action: isOpen ? 'stall_opened' : 'stall_closed',
+          targetType: 'stall',
+          targetId: stallId,
+          targetName: targetName,
+          details: 'Stall ${isOpen ? 'opened' : 'closed'}.',
+        ),
+      );
+    });
   }
 
   Future<AdminReportSummary> getReportSummary() async {
@@ -145,6 +270,43 @@ class FirestoreAdminService {
         .toList();
     return AdminReportSummary.fromOrders(orders);
   }
+
+  Map<String, dynamic> _auditEntry({
+    required String action,
+    required String targetType,
+    required String targetId,
+    required String targetName,
+    required String details,
+  }) {
+    final actor = _auth.currentUser;
+    if (actor == null) {
+      throw StateError('An authenticated admin is required for this action.');
+    }
+    return {
+      'action': action,
+      'actorUid': actor.uid,
+      'actorEmail': actor.email ?? '',
+      'targetType': targetType,
+      'targetId': targetId,
+      'targetName': targetName,
+      'details': details,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+}
+
+class AdminOverviewSummary {
+  const AdminOverviewSummary({
+    required this.pendingApplications,
+    required this.activeVendors,
+    required this.openStalls,
+    required this.ordersToday,
+  });
+
+  final int pendingApplications;
+  final int activeVendors;
+  final int openStalls;
+  final int ordersToday;
 }
 
 class AdminReportSummary {

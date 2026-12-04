@@ -21,9 +21,12 @@ class MarketBoardView extends StatefulWidget {
 }
 
 class _MarketBoardViewState extends State<MarketBoardView> {
+  late final Future<AuthDestination> _authDestination;
+
   @override
   void initState() {
     super.initState();
+    _authDestination = context.read<AuthGateway>().getDestination();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<StallBoardController>().initializeBoard();
       context.read<OrderController>().loadLastPickupStub();
@@ -80,11 +83,21 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                 ),
             ],
           ),
-          IconButton(
-            tooltip: 'Apply as a Vendor',
-            icon: const Icon(Icons.storefront_outlined),
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.vendorApplication),
+          FutureBuilder<AuthDestination>(
+            future: _authDestination,
+            builder: (context, snapshot) {
+              if (snapshot.data != AuthDestination.buyer) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                tooltip: 'Apply as a Vendor',
+                icon: const Icon(Icons.storefront_outlined),
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.vendorApplication,
+                ),
+              );
+            },
           ),
           IconButton(
             tooltip: 'Sign Out',

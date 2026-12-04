@@ -1,14 +1,19 @@
-import 'dart:typed_data';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
+import '../../models/admin_audit_log_model.dart';
 import '../../models/stall_model.dart';
 import '../../models/vendor_application_model.dart';
 import '../../services/firebase_auth_service.dart';
 import '../../services/firestore_admin_service.dart';
+import 'admin_activity_view.dart';
+import 'admin_applications_view.dart';
+import 'admin_overview_view.dart';
+import 'admin_reports_view.dart';
+import 'admin_stalls_view.dart';
+import 'admin_users_view.dart';
 
 class AdminDashboardView extends StatefulWidget {
   const AdminDashboardView({super.key});
@@ -18,12 +23,23 @@ class AdminDashboardView extends StatefulWidget {
 }
 
 class _AdminDashboardViewState extends State<AdminDashboardView> {
+  static const _titles = [
+    'Overview',
+    'Applications',
+    'Users',
+    'Stalls',
+    'Reports',
+    'Activity',
+  ];
+
   int _selectedIndex = 0;
   late Future<AuthDestination> _authorization;
+  late Future<AdminOverviewSummary> _overview;
   late Future<List<VendorApplicationModel>> _applications;
   late Future<List<Map<String, dynamic>>> _users;
   late Future<List<StallModel>> _stalls;
   late Future<AdminReportSummary> _reports;
+  late Future<List<AdminAuditLogModel>> _activity;
 
   @override
   void initState() {
@@ -43,16 +59,23 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   }
 
   void _loadDashboardData(FirestoreAdminService service) {
+    _overview = service.getOverviewSummary();
     _applications = service.getApplications();
     _users = service.getUsers();
     _stalls = service.getStalls();
     _reports = service.getReportSummary();
+    _activity = service.getAdminAuditLogs();
   }
 
   void _refresh() {
     setState(() {
       _authorization = _authorizeAndLoad();
     });
+  }
+
+  void _refreshData() {
+    final service = context.read<FirestoreAdminService>();
+    setState(() => _loadDashboardData(service));
   }
 
   @override
@@ -91,17 +114,21 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   }
 
   Widget _buildDashboard() {
-    final titles = ['Applications', 'Users', 'Stalls', 'Reports'];
     final pages = [
-      _applicationsPage(),
-      _usersPage(),
-      _stallsPage(),
-      _reportsPage(),
+      AdminOverviewView(summary: _overview),
+      AdminApplicationsView(
+        applications: _applications,
+        onChanged: _refreshData,
+      ),
+      AdminUsersView(users: _users, onChanged: _refreshData),
+      AdminStallsView(stalls: _stalls, onChanged: _refreshData),
+      AdminReportsView(summary: _reports),
+      AdminActivityView(logs: _activity),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Admin • ${titles[_selectedIndex]}'),
+        title: Text('Admin • ${_titles[_selectedIndex]}'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -115,363 +142,44 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           ),
         ],
       ),
-      body: pages[_selectedIndex],
-      bottomNavigationBar: NavigationBar(
+      drawer: NavigationDrawer(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
+          Navigator.pop(context);
           setState(() => _selectedIndex = index);
         },
-        destinations: const [
-          NavigationDestination(
+        children: const [
+          Padding(
+            padding: EdgeInsets.fromLTRB(28, 16, 16, 10),
+            child: Text('Admin tools'),
+          ),
+          NavigationDrawerDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            label: Text('Overview'),
+          ),
+          NavigationDrawerDestination(
             icon: Icon(Icons.fact_check_outlined),
-            label: 'Applications',
+            label: Text('Applications'),
           ),
-          NavigationDestination(
+          NavigationDrawerDestination(
             icon: Icon(Icons.people_outline),
-            label: 'Users',
+            label: Text('Users'),
           ),
-          NavigationDestination(
+          NavigationDrawerDestination(
             icon: Icon(Icons.storefront_outlined),
-            label: 'Stalls',
+            label: Text('Stalls'),
           ),
-          NavigationDestination(
+          NavigationDrawerDestination(
             icon: Icon(Icons.bar_chart),
-            label: 'Reports',
+            label: Text('Reports'),
+          ),
+          NavigationDrawerDestination(
+            icon: Icon(Icons.history),
+            label: Text('Activity'),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _applicationsPage() {
-    return _futureList<VendorApplicationModel>(
-      future: _applications,
-      emptyMessage: 'No vendor applications yet.',
-      builder: (applications) => ListView(
-        padding: const EdgeInsets.all(12),
-        children: applications.map(_applicationCard).toList(),
-      ),
-    );
-  }
-
-  Widget _applicationCard(VendorApplicationModel application) {
-    final isPending =
-        application.status == VendorApplicationStatus.pending;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              application.stallName,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text('${application.applicantName} • ${application.email}'),
-            Text(application.phoneNumber),
-            Text(
-              '${application.section.label} • ${application.marketName}, ${application.barangay}, ${application.city}',
-            ),
-            const SizedBox(height: 8),
-            Text(application.businessDescription),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                _proofPreview('Applicant ID', application.idProofPath),
-                _proofPreview(
-                  'Stall authorization',
-                  application.stallProofPath,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Status: ${application.status.name}'
-              '${application.reviewNote?.isNotEmpty == true ? ' • ${application.reviewNote}' : ''}',
-            ),
-            if (isPending)
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _review(application, approve: true),
-                    icon: const Icon(Icons.check),
-                    label: const Text('Approve'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _review(application, approve: false),
-                    icon: const Icon(Icons.close),
-                    label: const Text('Reject'),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _proofPreview(String title, String path) {
-    return SizedBox(
-      width: 140,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 110,
-            width: 140,
-            child: FutureBuilder<Uint8List?>(
-              future: context
-                  .read<FirestoreAdminService>()
-                  .downloadApplicationProof(path),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Icon(Icons.broken_image_outlined));
-                }
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  );
-                }
-                final bytes = snapshot.data;
-                return bytes == null
-                    ? const Center(child: Icon(Icons.broken_image_outlined))
-                    : Image.memory(bytes, fit: BoxFit.cover);
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _review(
-    VendorApplicationModel application, {
-    required bool approve,
-  }) async {
-    final noteController = TextEditingController();
-    final note = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(approve ? 'Approve application' : 'Reject application'),
-        content: TextField(
-          controller: noteController,
-          maxLines: 3,
-          decoration: InputDecoration(
-            labelText: approve ? 'Admin note (optional)' : 'Reason for rejection',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, noteController.text),
-            child: Text(approve ? 'Approve' : 'Reject'),
-          ),
-        ],
-      ),
-    );
-    noteController.dispose();
-    if (!mounted || note == null || (!approve && note.trim().isEmpty)) return;
-
-    try {
-      final service = context.read<FirestoreAdminService>();
-      await service.reviewApplication(
-        application,
-        approve: approve,
-        note: note,
-      );
-      if (mounted) {
-        setState(() => _loadDashboardData(service));
-        _showMessage(approve ? 'Vendor approved.' : 'Application rejected.');
-      }
-    } on FirebaseException catch (error) {
-      if (mounted) {
-        _showMessage(error.message ?? 'Could not update the application.');
-      }
-    } on StateError catch (error) {
-      if (mounted) _showMessage(error.message);
-    }
-  }
-
-  Widget _usersPage() {
-    return _futureList<Map<String, dynamic>>(
-      future: _users,
-      emptyMessage: 'No registered user profiles found.',
-      builder: (users) => ListView(
-        padding: const EdgeInsets.all(12),
-        children: users.map(_userCard).toList(),
-      ),
-    );
-  }
-
-  Widget _userCard(Map<String, dynamic> user) {
-    final uid = user['uid'] as String;
-    final isSuspended = user['accountStatus'] == 'suspended';
-    final isCurrentUser = FirebaseAuth.instance.currentUser?.uid == uid;
-    final email = user['email'] as String? ?? 'No email';
-    return Card(
-      child: ListTile(
-        title: Text(user['displayName'] as String? ?? email),
-        subtitle: Text(
-          '$email • ${user['role'] ?? 'buyer'} • ${isSuspended ? 'Suspended' : 'Active'}',
-        ),
-        trailing: IconButton(
-          tooltip: isSuspended ? 'Restore access' : 'Suspend access',
-          icon: Icon(isSuspended ? Icons.lock_open : Icons.block),
-          onPressed: isCurrentUser && !isSuspended
-              ? null
-              : () => _setSuspended(uid, suspended: !isSuspended),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _setSuspended(
-    String uid, {
-    required bool suspended,
-  }) async {
-    try {
-      final service = context.read<FirestoreAdminService>();
-      await service.setUserSuspended(
-        uid,
-        suspended: suspended,
-      );
-      if (mounted) {
-        setState(() => _loadDashboardData(service));
-      }
-    } on FirebaseException catch (error) {
-      if (mounted) {
-        _showMessage(error.message ?? 'Could not update account access.');
-      }
-    }
-  }
-
-  Widget _stallsPage() {
-    return _futureList<StallModel>(
-      future: _stalls,
-      emptyMessage: 'No stalls have been approved yet.',
-      builder: (stalls) => ListView(
-        padding: const EdgeInsets.all(12),
-        children: stalls.map(_stallCard).toList(),
-      ),
-    );
-  }
-
-  Widget _stallCard(StallModel stall) {
-    return Card(
-      child: SwitchListTile(
-        title: Text(stall.name),
-        subtitle: Text(
-          '${stall.marketName} • ${stall.section.label} • ${stall.city}',
-        ),
-        value: stall.isOpen,
-        onChanged: (value) => _setStallOpen(stall.id, value),
-      ),
-    );
-  }
-
-  Future<void> _setStallOpen(String stallId, bool isOpen) async {
-    try {
-      final service = context.read<FirestoreAdminService>();
-      await service.setStallOpen(
-        stallId,
-        isOpen: isOpen,
-      );
-      if (mounted) {
-        setState(() => _loadDashboardData(service));
-      }
-    } on FirebaseException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Could not update stall.');
-    }
-  }
-
-  Widget _reportsPage() {
-    return FutureBuilder<AdminReportSummary>(
-      future: _reports,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return _errorState(snapshot.error);
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final report = snapshot.data!;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _metricCard('Total orders', '${report.orderCount}', Icons.receipt),
-            _metricCard(
-              'Awaiting completion',
-              '${report.pendingOrders}',
-              Icons.pending_actions,
-            ),
-            _metricCard(
-              'Completed orders',
-              '${report.completedOrders}',
-              Icons.task_alt,
-            ),
-            _metricCard(
-              'Completed order value',
-              '₱${report.completedSales.toStringAsFixed(2)}',
-              Icons.payments_outlined,
-            ),
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text(
-                'Sales are calculated from completed orders. They are order totals, not verified payment settlements.',
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _metricCard(String title, String value, IconData icon) {
-    return Card(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        trailing: Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      ),
-    );
-  }
-
-  Widget _futureList<T>({
-    required Future<List<T>> future,
-    required String emptyMessage,
-    required Widget Function(List<T>) builder,
-  }) {
-    return FutureBuilder<List<T>>(
-      future: future,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return _errorState(snapshot.error);
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final values = snapshot.data ?? const [];
-        return values.isEmpty
-            ? Center(child: Text(emptyMessage))
-            : builder(values);
-      },
-    );
-  }
-
-  Widget _errorState(Object? error) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text('Could not load data: $error'),
-      ),
+      body: IndexedStack(index: _selectedIndex, children: pages),
     );
   }
 
@@ -496,4 +204,3 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     );
   }
 }
-

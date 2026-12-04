@@ -57,7 +57,6 @@ class DefaultFirebaseOptions {
     projectId: 'palengkego-20e41',
     storageBucket: 'palengkego-20e41.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBvtunBQd8MqQQdFxgxke3ErOtuydu40w4',
     appId: '1:168900776953:ios:9b7fad9e3e0adae436a328',
@@ -68,7 +67,6 @@ class DefaultFirebaseOptions {
     iosClientId: '168900776953-iscaurnlu6kvj12v7epcbbgd8pmpct5b.apps.googleusercontent.com',
     iosBundleId: 'com.example.palengkego',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBvtunBQd8MqQQdFxgxke3ErOtuydu40w4',
     appId: '1:168900776953:ios:9b7fad9e3e0adae436a328',

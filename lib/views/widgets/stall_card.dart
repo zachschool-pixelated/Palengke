@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/stall_model.dart';
+import 'stall_image_view.dart';
 
 /// Card displaying a wet market stall in the Daily Stall & Price Board.
 class StallCard extends StatelessWidget {
@@ -13,19 +14,6 @@ class StallCard extends StatelessWidget {
   final StallModel stall;
   final VoidCallback onTap;
 
-  IconData _sectionIcon(MarketSection section) {
-    switch (section) {
-      case MarketSection.vegetables:
-        return Icons.eco_outlined;
-      case MarketSection.meat:
-        return Icons.set_meal_outlined;
-      case MarketSection.seafood:
-        return Icons.phishing_outlined;
-      case MarketSection.fruits:
-        return Icons.local_florist_outlined;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -34,41 +22,42 @@ class StallCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Stack(
                 children: [
-                  CircleAvatar(
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    child: Icon(
-                      _sectionIcon(stall.section),
-                      color: theme.colorScheme.primary,
-                    ),
+                  StallImageView(
+                    stall: stall,
+                    height: 86,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const Spacer(),
                   if (stall.isPriorityFeatured)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondary.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text(
-                        'Featured',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Featured',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 7),
               Text(
                 stall.name,
                 maxLines: 2,
@@ -77,7 +66,7 @@ class StallCard extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 stall.section.label,
                 style: TextStyle(

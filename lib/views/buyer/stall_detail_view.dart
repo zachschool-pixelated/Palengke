@@ -7,6 +7,7 @@ import '../../core/routes/app_routes.dart';
 import '../../models/stall_model.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/product_price_card.dart';
+import '../widgets/stall_image_view.dart';
 
 /// Displays daily morning prices per kg/bundle for a selected wet market stall.
 class StallDetailView extends StatefulWidget {
@@ -40,6 +41,11 @@ class _StallDetailViewState extends State<StallDetailView> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          StallImageView(
+            stall: widget.stall,
+            height: 190,
+            borderRadius: BorderRadius.zero,
+          ),
           Container(
             color: Colors.white,
             padding: const EdgeInsets.all(14),

@@ -37,6 +37,7 @@ class InMemoryMarketRepository implements MarketRepository {
         marketName: 'Bankerohan Public Market',
         city: 'City of Davao',
         barangay: 'Poblacion District (Bankerohan)',
+        imageAssetPath: 'assets/images/stalls/vegetables.png',
         isPriorityFeatured: true,
       ),
       StallModel(
@@ -47,6 +48,7 @@ class InMemoryMarketRepository implements MarketRepository {
         marketName: 'Bankerohan Public Market',
         city: 'City of Davao',
         barangay: 'Poblacion District (Bankerohan)',
+        imageAssetPath: 'assets/images/stalls/meat.png',
         isPriorityFeatured: true,
       ),
       StallModel(
@@ -57,6 +59,7 @@ class InMemoryMarketRepository implements MarketRepository {
         marketName: 'Agdao Public Market',
         city: 'City of Davao',
         barangay: 'Agdao Proper',
+        imageAssetPath: 'assets/images/stalls/seafood.png',
       ),
       StallModel(
         id: 'stall-4',
@@ -66,6 +69,7 @@ class InMemoryMarketRepository implements MarketRepository {
         marketName: 'Toril Public Market',
         city: 'City of Davao',
         barangay: 'Toril Poblacion',
+        imageAssetPath: 'assets/images/stalls/fruits.png',
       ),
     ]);
 
