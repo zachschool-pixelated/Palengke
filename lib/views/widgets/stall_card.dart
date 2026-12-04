@@ -98,7 +98,7 @@ class StallCard extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 8),
               Text(
                 stall.marketName,
                 maxLines: 1,

@@ -160,7 +160,7 @@ class FirebaseAuthService implements AuthGateway {
         'This account is suspended. Contact the PalengkeGo administrator.',
       );
     }
-    final token = await user.getIdTokenResult(true);
+    final token = await user.getIdTokenResult();
     if (token.claims?['admin'] == true) return AuthDestination.admin;
     return data?['role'] == 'vendor'
         ? AuthDestination.vendor

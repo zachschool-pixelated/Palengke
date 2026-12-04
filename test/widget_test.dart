@@ -20,6 +20,7 @@ import 'package:palengkego/services/market_repository.dart';
 import 'package:palengkego/services/psgc_api_service.dart';
 import 'package:palengkego/views/buyer/market_board_view.dart';
 import 'package:palengkego/views/buyer/stall_detail_view.dart';
+import 'package:palengkego/views/widgets/stall_card.dart';
 import 'package:palengkego/views/widgets/stall_image_view.dart';
 import 'package:palengkego/models/stall_model.dart';
 import 'package:palengkego/views/admin/widgets/admin_search.dart';
@@ -75,6 +76,39 @@ void main() {
       (image.image as AssetImage).assetName,
       'assets/images/stalls/seafood.png',
     );
+  });
+
+  testWidgets('stall card places the address close to its category', (
+    tester,
+  ) async {
+    const stall = StallModel(
+      id: 'stall-test',
+      vendorId: 'vendor-test',
+      name: 'Test seafood stall',
+      section: MarketSection.seafood,
+      marketName: 'Test market',
+      city: 'Davao',
+      barangay: 'Agdao',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 180,
+              height: 240,
+              child: StallCard(stall: stall, onTap: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final category = tester.getRect(find.text('Seafood'));
+    final address = tester.getRect(find.text('Test market'));
+    expect(address.top - category.bottom, lessThan(12));
   });
 
   testWidgets('closed stalls show status and block pre-orders', (tester) async {
