@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T03:02:34+08:00",
+  "title": "Design System: PalengkeGo",
+  "extensions": {
+    "colorMeta": {
+      "market-green": {
+        "role": "primary",
+        "displayName": "Market Green",
+        "canonical": "#173C32",
+        "tonalRamp": ["#102A23", "#173C32", "#31584E", "#52766C", "#78978D", "#A2B8B0", "#CFDAD5", "#F2F5F3"]
+      },
+      "market-green-dark": {
+        "role": "primary",
+        "displayName": "Dark-Theme Market Green",
+        "canonical": "#A8D7B5",
+        "tonalRamp": ["#1C3826", "#315A3D", "#4A7B57", "#67936F", "#86AE8D", "#A8D7B5", "#D0E8D5", "#F4FAF5"]
+      },
+      "turmeric-light": {
+        "role": "secondary",
+        "displayName": "Market Gold",
+        "canonical": "#8A6100",
+        "tonalRamp": ["#382700", "#5A4000", "#785600", "#8A6100", "#A77B1F", "#C39A4D", "#DEC487", "#F7EED8"]
+      },
+      "turmeric-dark": {
+        "role": "secondary",
+        "displayName": "Turmeric Amber",
+        "canonical": "#F5C84C",
+        "tonalRamp": ["#3A2D0B", "#65501A", "#92752B", "#C39C38", "#E1B844", "#F5C84C", "#F9E19A", "#FEF8E8"]
+      },
+      "seafood-blue": {
+        "role": "tertiary",
+        "displayName": "Market Seafood Blue",
+        "canonical": "#2E7186",
+        "tonalRamp": ["#10313A", "#1C4E5C", "#286477", "#2E7186", "#548B9B", "#80AAB5", "#B6CFD5", "#EFF5F6"]
+      },
+      "seafood-blue-dark": {
+        "role": "tertiary",
+        "displayName": "Dark-Theme Seafood Blue",
+        "canonical": "#9AD4E2",
+        "tonalRamp": ["#19343A", "#315C67", "#4C7F8B", "#6DA4B0", "#85BFCC", "#9AD4E2", "#C9E9EF", "#F3FBFC"]
+      },
+      "coral": {
+        "role": "error",
+        "displayName": "Market Coral",
+        "canonical": "#B74639",
+        "tonalRamp": ["#421813", "#6A241D", "#90352B", "#B74639", "#C96A5E", "#D99289", "#EAC0BB", "#FAF0EE"]
+      },
+      "coral-dark": {
+        "role": "error",
+        "displayName": "Dark-Theme Coral",
+        "canonical": "#FFB4A9",
+        "tonalRamp": ["#4B211C", "#78372F", "#A64F45", "#D87569", "#F19A8F", "#FFB4A9", "#FFD9D3", "#FFF6F4"]
+      },
+      "canvas-light": {
+        "role": "neutral",
+        "displayName": "Pale Market Canvas",
+        "canonical": "#F1F5EE",
+        "tonalRamp": ["#242C25", "#414B42", "#606B61", "#828D83", "#A5AFA6", "#C4CDC5", "#DEE5DF", "#F1F5EE"]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Dark Market Canvas",
+        "canonical": "#101813",
+        "tonalRamp": ["#101813", "#202923", "#354039", "#4F5A52", "#707A73", "#98A19A", "#C3CAC4", "#EEF1EF"]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Light Surface",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#242824", "#444A45", "#626963", "#848A85", "#A8ADA9", "#C9CDCA", "#E5E8E6", "#FFFFFF"]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Deep Green Surface",
+        "canonical": "#18231D",
+        "tonalRamp": ["#18231D", "#29352E", "#3E4B43", "#5B675F", "#7C8780", "#A1AAA4", "#C8CECA", "#F0F2F0"]
+      },
+      "raised-surface-dark": {
+        "role": "neutral",
+        "displayName": "Raised Dark Surface",
+        "canonical": "#1D2A23",
+        "tonalRamp": ["#1D2A23", "#303D35", "#46534B", "#626F67", "#828D86", "#A5AEA8", "#CCD2CE", "#F1F3F2"]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Market Ink",
+        "canonical": "#19251F",
+        "tonalRamp": ["#19251F", "#2D3A33", "#45524B", "#626F67", "#828C86", "#A6AEA9", "#CDD2CF", "#F1F3F2"]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Dark-Theme Text",
+        "canonical": "#E5EEE7",
+        "tonalRamp": ["#202823", "#3B453F", "#59625C", "#78817B", "#9AA29C", "#BCC3BE", "#D7DDD8", "#E5EEE7"]
+      },
+      "muted-ink-light": {
+        "role": "neutral",
+        "displayName": "Muted Market Ink",
+        "canonical": "#53635A",
+        "tonalRamp": ["#202823", "#344239", "#46554B", "#53635A", "#718076", "#94A098", "#BEC6C1", "#F0F2F1"]
+      },
+      "muted-ink-dark": {
+        "role": "neutral",
+        "displayName": "Dark-Theme Muted Ink",
+        "canonical": "#C1CEC4",
+        "tonalRamp": ["#253029", "#414D44", "#5C695F", "#7D8980", "#A1ACA4", "#C1CEC4", "#DCE4DE", "#F5F8F5"]
+      },
+      "outline-variant-light": {
+        "role": "neutral",
+        "displayName": "Light Outline",
+        "canonical": "#CBD6CC",
+        "tonalRamp": ["#263029", "#424E44", "#5F6C61", "#7F8B81", "#A2ADA4", "#CBD6CC", "#DFE6E0", "#F5F7F5"]
+      },
+      "outline-variant-dark": {
+        "role": "neutral",
+        "displayName": "Dark Outline",
+        "canonical": "#425249",
+        "tonalRamp": ["#1D2621", "#303B34", "#425249", "#5F6C63", "#849087", "#ADB6B0", "#D2D8D4", "#F3F5F4"]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Market Heading",
+        "purpose": "The buyer market-board heading; Material 3 headlineSmall with a bold local weight."
+      },
+      "title": {
+        "displayName": "Surface Title",
+        "purpose": "Card and section titles, using the platform Material 3 text theme."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Routine detail and supporting text."
+      },
+      "label": {
+        "displayName": "Compact Label",
+        "purpose": "Small category, status, and action labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "theme-card",
+        "value": "Material card elevation 1; theme shadow alpha 0.08 light / 0.22 dark",
+        "purpose": "Shared card depth with an outline; most cards rely primarily on tonal surfaces."
+      },
+      {
+        "name": "stall-card",
+        "value": "elevation 2; primary-colored shadow alpha 0.12",
+        "purpose": "Slightly emphasized buyer stall card."
+      }
+    ],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "market-grid-expanded",
+        "value": "720dp",
+        "purpose": "The buyer market board changes from two to three stall columns at this available width."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Filled Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Material filled action; the theme sets a 48dp minimum height and bold label.",
+      "html": "<button class=\"ds-button-primary\">Continue</button>",
+      "css": ".ds-button-primary { background: #173C32; color: #FFFFFF; border: 0; border-radius: 13px; min-height: 48px; padding: 0 16px; font: 700 14px Roboto, sans-serif; cursor: pointer; } .ds-button-primary:hover { filter: brightness(.94); } .ds-button-primary:focus-visible { outline: 2px solid #718077; outline-offset: 2px; } .ds-button-primary:active { filter: brightness(.88); }"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Material outlined action with a comfortable minimum target.",
+      "html": "<button class=\"ds-button-outlined\">Cancel</button>",
+      "css": ".ds-button-outlined { background: transparent; color: #173C32; border: 1px solid #718077; border-radius: 13px; min-width: 48px; min-height: 48px; padding: 0 16px; font: 600 14px Roboto, sans-serif; cursor: pointer; } .ds-button-outlined:hover { background: #DCEBE0; } .ds-button-outlined:focus-visible { outline: 2px solid #173C32; outline-offset: 2px; } .ds-button-outlined:active { filter: brightness(.94); }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Filled, outlined Material text field used for market and stall search.",
+      "html": "<label class=\"ds-field\"><span>Search stall</span><input type=\"search\" placeholder=\"Search stall, wet market, or section...\"></label>",
+      "css": ".ds-field { display: grid; gap: 6px; color: #53635A; font: 500 12px Roboto, sans-serif; } .ds-field input { box-sizing: border-box; width: 100%; background: #FFFFFF; color: #19251F; border: 1px solid #CBD6CC; border-radius: 14px; padding: 13px 14px; font: 400 16px Roboto, sans-serif; } .ds-field input:focus { outline: 0; border: 2px solid #173C32; padding: 12px 13px; } .ds-field input:focus-visible { outline: 2px solid #173C32; outline-offset: 2px; }"
+    },
+    {
+      "name": "Section Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Choice chip for horizontally scrolling market-section filters.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\"><svg class=\"ds-check\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"/></svg>All</button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 8px; background: #DCEBE0; color: #173C32; border: 1px solid #CBD6CC; border-radius: 12px; padding: 10px 16px; font: 600 14px Roboto, sans-serif; cursor: pointer; } .ds-chip:hover { filter: brightness(.97); } .ds-chip:focus-visible { outline: 2px solid #173C32; outline-offset: 2px; } .ds-chip:active { filter: brightness(.92); } .ds-check { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Market Stall Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Stall identity, category, market location, and view action stay in one clipped card.",
+      "html": "<article class=\"ds-stall-card\"><div class=\"ds-stall-art\" role=\"img\" aria-label=\"Market stall section illustration\"></div><h3>Demo Fresh Greens</h3><span class=\"ds-badge\">Vegetables</span><p class=\"ds-location\">Bankerohan Public Market<br><small>Poblacion District, City of Davao</small></p><button class=\"ds-view\">View stall <span aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14M13 5l7 7-7 7\"/></svg></span></button></article>",
+      "css": ".ds-stall-card { overflow: hidden; background: #FFFFFF; color: #19251F; border: 1px solid #CBD6CC; border-radius: 18px; padding: 9px; box-shadow: 0 1px 3px rgba(23,60,50,.12); font-family: Roboto, sans-serif; } .ds-stall-art { height: 72px; border-radius: 12px; background: #DCEBE0; } .ds-stall-card h3 { margin: 8px 0 6px; font-size: 16px; font-weight: 700; } .ds-badge { display: inline-block; border-radius: 10px; padding: 4px 8px; background: rgba(23,60,50,.10); color: #173C32; font-size: 12px; font-weight: 700; } .ds-location { margin: 8px 0; font-size: 14px; font-weight: 600; line-height: 1.4; } .ds-location small { color: #53635A; font-size: 11px; font-weight: 400; } .ds-view { display: flex; justify-content: space-between; align-items: center; width: 100%; background: transparent; color: #173C32; border: 0; padding: 4px 0; font: 700 14px Roboto, sans-serif; text-align: left; cursor: pointer; } .ds-view:focus-visible { outline: 2px solid #173C32; outline-offset: 2px; } .ds-view span { display: grid; place-items: center; width: 26px; height: 26px; background: #173C32; color: #FFFFFF; border-radius: 10px; } .ds-view svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Market Section Badge",
+      "kind": "custom",
+      "description": "Non-interactive category stamp; section color comes from the Material scheme.",
+      "html": "<span class=\"ds-section-badge\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3C9 7 6 10 6 14a6 6 0 0 0 12 0c0-4-3-7-6-11Z\"/></svg>Seafood</span>",
+      "css": ".ds-section-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 10px; padding: 4px 8px; background: rgba(46,113,134,.10); color: #2E7186; font: 700 12px Roboto, sans-serif; } .ds-section-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Product Price Card",
+      "kind": "card",
+      "description": "Keeps product name, unit price, stock state, and pre-order action together.",
+      "html": "<article class=\"ds-price-card\"><div><strong>Tomatoes</strong><p class=\"ds-price\">₱80.00 / kg</p><small>12 kg in stock</small></div><button class=\"ds-order\">Pre-Order</button></article>",
+      "css": ".ds-price-card { display: flex; align-items: center; gap: 14px; background: #FFFFFF; color: #19251F; border: 1px solid #CBD6CC; border-radius: 16px; padding: 14px; font-family: Roboto, sans-serif; } .ds-price-card > div { flex: 1; } .ds-price-card strong { font-size: 16px; font-weight: 600; } .ds-price { margin: 4px 0 2px; color: #173C32; font-size: 16px; font-weight: 700; } .ds-price-card small { color: #53635A; font-size: 12px; } .ds-order { background: #173C32; color: #FFFFFF; border: 0; border-radius: 13px; min-height: 48px; padding: 0 14px; font: 700 14px Roboto, sans-serif; cursor: pointer; } .ds-order:hover { filter: brightness(.94); } .ds-order:focus-visible { outline: 2px solid #718077; outline-offset: 2px; } .ds-order:active { filter: brightness(.88); }"
+    },
+    {
+      "name": "Administrator Navigation Drawer",
+      "kind": "nav",
+      "description": "Material-style destination list used to switch between administrator tools.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Admin tools\"><p>Admin tools</p><a class=\"ds-nav-item ds-selected\" href=\"#overview\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 13h7V4H4v9Zm9 7h7V4h-7v16ZM4 20h7v-5H4v5Z\"/></svg>Overview</a><a class=\"ds-nav-item\" href=\"#applications\">Applications</a><a class=\"ds-nav-item\" href=\"#users\">Users</a></nav>",
+      "css": ".ds-nav { width: 240px; padding: 16px 12px; background: #FFFFFF; color: #19251F; font: 500 14px Roboto, sans-serif; } .ds-nav p { margin: 0 16px 10px; font-size: 12px; font-weight: 500; } .ds-nav-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border-radius: 24px; color: #19251F; text-decoration: none; } .ds-nav-item svg { width: 24px; height: 24px; fill: currentColor; } .ds-nav-item:hover { background: #F1F5EE; } .ds-nav-item:focus-visible { outline: 2px solid #173C32; outline-offset: 2px; } .ds-nav-item.ds-selected { background: #DCEBE0; color: #173C32; font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Market Tally",
+    "overview": "PalengkeGo's shipped interface uses a practical market-board language: a deep green Android shell, clean surfaces, clear grouping, and market section labels that keep category and place close to the item being considered. Material 3 supplies the familiar controls and default type system; brand character comes through the green palette, restrained turmeric and coral accents, and the supplied stall illustrations.\n\nThe same restrained hierarchy extends into buyer ordering, vendor inventory and packing, administrator review, and authentication. This system documents the UI that is in the Flutter code, not a promise that every screen currently shares every market-board detail. The logo and sample marketplace content are product assets; prices, availability, and stall records remain demonstration data rather than verified live market information.",
+    "keyCharacteristics": [
+      "Market-green framing with pale light surfaces and a distinct dark scheme.",
+      "Material 3 controls, system typography, and Android navigation affordances.",
+      "Compact, content-first cards with visible section and location information.",
+      "Turmeric for category emphasis and coral for error or unavailable states."
+    ],
+    "rules": [
+      {
+        "name": "The Scheme-Pair Rule",
+        "body": "Resolve UI color through the active light or dark Material scheme. Do not carry light-only surface or text colors into dark components.",
+        "section": "colors"
+      },
+      {
+        "name": "The Section-Color Rule",
+        "body": "Use the section badge mapping already in code—vegetables to primary, meat to error, seafood to tertiary, fruits to secondary. Do not assign new meanings to these accents.",
+        "section": "colors"
+      },
+      {
+        "name": "The Role-First Type Rule",
+        "body": "Start from the Material 3 text role and adjust weight for hierarchy; avoid introducing a second display face or a screen-specific scale.",
+        "section": "typography"
+      },
+      {
+        "name": "The Outline-Plus-Tone Rule",
+        "body": "Separate cards and fields with the theme's surface and outline roles; keep shadows subtle rather than using a hard offset shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use the light/dark color pairs in the frontmatter according to the active theme; the app follows system theme mode.",
+      "Do keep section, market, barangay/city, price, unit, and stock details adjacent to their product or stall.",
+      "Do use the supplied logo and stall-section illustrations where those assets are already used.",
+      "Do preserve the demonstration-data truth: sample prices, stock, and stall records are not authoritative live listings.",
+      "Do use standard Material 3 controls and retain touch-friendly button sizing."
+    ],
+    "donts": [
+      "Don't claim that demonstration listings, prices, or stock are live or verified.",
+      "Don't blur buyer, vendor, and administrator workflows or permissions.",
+      "Don't introduce a custom display font, unrelated accent colors, or non-Material navigation patterns without a confirmed system change."
+    ]
+  }
+}

@@ -37,21 +37,20 @@ class ProductPriceCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     '₱${product.pricePerUnit.toStringAsFixed(2)} / ${product.unitLabel}',
-                    style: theme.textTheme.bodyLarge?.copyWith(
+                    style: theme.textTheme.titleMedium?.copyWith(
                       color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     product.isAvailable
-                        ? 'Available stock: ${product.stockCount} ${product.unitLabel}(s)'
+                        ? '${product.stockCount} ${product.unitLabel} in stock'
                         : 'Out of stock for today',
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: product.isAvailable
-                          ? Colors.grey.shade700
-                          : Colors.red.shade700,
+                          ? theme.colorScheme.onSurfaceVariant
+                          : theme.colorScheme.error,
                     ),
                   ),
                 ],

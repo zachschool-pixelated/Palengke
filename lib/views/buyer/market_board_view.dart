@@ -70,12 +70,13 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                   top: 6,
                   child: CircleAvatar(
                     radius: 9,
-                    backgroundColor: Colors.amber.shade700,
+                    backgroundColor:
+                        Theme.of(context).colorScheme.secondaryContainer,
                     child: Text(
                       '${orderCtrl.totalItemCount}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onSecondaryContainer,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -92,10 +93,8 @@ class _MarketBoardViewState extends State<MarketBoardView> {
               return IconButton(
                 tooltip: 'Apply as a Vendor',
                 icon: const Icon(Icons.storefront_outlined),
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.vendorApplication,
-                ),
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.vendorApplication),
               );
             },
           ),
@@ -120,9 +119,30 @@ class _MarketBoardViewState extends State<MarketBoardView> {
         ],
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Find your market',
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Browse stalls and morning prices by location.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
               decoration: const InputDecoration(
                 hintText: 'Search stall, wet market, or section...',
@@ -132,7 +152,7 @@ class _MarketBoardViewState extends State<MarketBoardView> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
                 Expanded(
@@ -190,30 +210,71 @@ class _MarketBoardViewState extends State<MarketBoardView> {
             onSelected: board.selectSection,
           ),
           const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Market stalls',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
           Expanded(
             child: board.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : stalls.isEmpty
-                ? const Center(child: Text('No matching market stalls found.'))
-                : GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.storefront_outlined,
+                          size: 36,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 10),
+                        const Text('No matching market stalls found.'),
+                      ],
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final crossAxisCount = constraints.maxWidth >= 720
+                          ? 3
+                          : 2;
+                      final tileWidth =
+                          (constraints.maxWidth -
+                              24 -
+                              (crossAxisCount - 1) * 10) /
+                          crossAxisCount;
+                      final tileExtent = tileWidth < 220
+                          ? 270.0
+                          : tileWidth < 300
+                          ? 260.0
+                          : 220.0;
+
+                      return GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
-                          childAspectRatio: 0.88,
+                          mainAxisExtent: tileExtent,
                         ),
-                    itemCount: stalls.length,
-                    itemBuilder: (context, index) {
-                      final stall = stalls[index];
-                      return StallCard(
-                        stall: stall,
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.stallDetail,
-                          arguments: stall,
-                        ),
+                        itemCount: stalls.length,
+                        itemBuilder: (context, index) {
+                          final stall = stalls[index];
+                          return StallCard(
+                            stall: stall,
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.stallDetail,
+                              arguments: stall,
+                            ),
+                          );
+                        },
                       );
                     },
                   ),

@@ -78,7 +78,7 @@ void main() {
     );
   });
 
-  testWidgets('stall card places the address close to its category', (
+  testWidgets('stall card shows a tap cue and keeps its address close', (
     tester,
   ) async {
     const stall = StallModel(
@@ -91,14 +91,15 @@ void main() {
       barangay: 'Agdao',
     );
 
+    var tapped = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
               width: 180,
-              height: 240,
-              child: StallCard(stall: stall, onTap: () {}),
+              height: 260,
+              child: StallCard(stall: stall, onTap: () => tapped = true),
             ),
           ),
         ),
@@ -109,6 +110,10 @@ void main() {
     final category = tester.getRect(find.text('Seafood'));
     final address = tester.getRect(find.text('Test market'));
     expect(address.top - category.bottom, lessThan(12));
+    expect(find.text('View stall'), findsOneWidget);
+
+    await tester.tap(find.text('View stall'));
+    expect(tapped, isTrue);
   });
 
   testWidgets('closed stalls show status and block pre-orders', (tester) async {

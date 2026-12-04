@@ -30,19 +30,17 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openHome() async {
     try {
       final destination = await context.read<AuthGateway>().getDestination();
       if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          AppRoutes.homeFor(destination),
-          (_) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(AppRoutes.homeFor(destination), (_) => false);
       }
     } on FirebaseException catch (error) {
       if (mounted) {
@@ -100,7 +98,9 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
         _showMessage(error.message ?? 'Google sign-in failed.');
       }
     } on UnsupportedError catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Google sign-in is unavailable.');
+      if (mounted) {
+        _showMessage(error.message ?? 'Google sign-in is unavailable.');
+      }
     } on StateError catch (error) {
       if (mounted) _showMessage(error.message);
     } finally {
@@ -179,7 +179,7 @@ class _PhoneLoginViewState extends State<PhoneLoginView> {
                       AppConstants.appTagline,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: Colors.grey.shade700,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 24),

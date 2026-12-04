@@ -7,6 +7,7 @@ import '../../controllers/stall_board_controller.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/stall_model.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/market_section_badge.dart';
 import '../widgets/product_price_card.dart';
 import '../widgets/stall_image_view.dart';
 
@@ -79,27 +80,60 @@ class _StallDetailViewState extends State<StallDetailView> {
                   top: 14,
                   left: 14,
                   child: Chip(
-                    avatar: const Icon(Icons.storefront_outlined, size: 18),
+                    avatar: Icon(
+                      Icons.storefront_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
                     label: const Text('Temporarily closed'),
-                    backgroundColor: Colors.white.withValues(alpha: 0.94),
+                    backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                    labelStyle: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
                   ),
                 ),
             ],
           ),
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(14),
+            color: Theme.of(context).colorScheme.surface,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${widget.stall.marketName} • ${widget.stall.section.label}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${widget.stall.barangay}, ${widget.stall.city}',
-                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                MarketSectionBadge(section: widget.stall.section),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 19,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.stall.marketName,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${widget.stall.barangay}, ${widget.stall.city}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

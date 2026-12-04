@@ -365,12 +365,14 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                             (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final fields = [
+                            TextFormField(
                               controller: _priceCtrl,
-                              keyboardType: TextInputType.number,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
                               decoration: const InputDecoration(
                                 labelText: 'Price (₱)',
                               ),
@@ -378,10 +380,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                                   ? 'Valid price'
                                   : null,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
+                            TextFormField(
                               controller: _unitCtrl,
                               decoration: const InputDecoration(
                                 labelText: 'Unit (kg / bundle)',
@@ -390,10 +389,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                                   ? 'Required'
                                   : null,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
+                            TextFormField(
                               controller: _stockCtrl,
                               keyboardType: TextInputType.number,
                               decoration: const InputDecoration(
@@ -403,8 +399,29 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                                   ? 'Integer'
                                   : null,
                             ),
-                          ),
-                        ],
+                          ];
+                          if (constraints.maxWidth < 520) {
+                            return Column(
+                              children: [
+                                fields[0],
+                                const SizedBox(height: 10),
+                                fields[1],
+                                const SizedBox(height: 10),
+                                fields[2],
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              for (var index = 0;
+                                  index < fields.length;
+                                  index++) ...[
+                                if (index > 0) const SizedBox(width: 8),
+                                Expanded(child: fields[index]),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 12),
                       FilledButton.icon(

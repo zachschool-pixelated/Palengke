@@ -161,6 +161,8 @@ class _OrderChecklistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isReady = order.status == OrderStatus.readyForPickup;
+    final packedCount = order.items.where((item) => item.isPacked).length;
+    final theme = Theme.of(context);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -182,14 +184,29 @@ class _OrderChecklistCard extends StatelessWidget {
                 Chip(
                   label: Text(order.status.label),
                   backgroundColor: isReady
-                      ? Colors.green.shade100
-                      : Colors.amber.shade100,
+                      ? theme.colorScheme.primaryContainer
+                      : theme.colorScheme.secondaryContainer,
+                  labelStyle: TextStyle(
+                    color: isReady
+                        ? theme.colorScheme.onPrimaryContainer
+                        : theme.colorScheme.onSecondaryContainer,
+                  ),
                 ),
               ],
             ),
             Text(
               'Pickup: ${order.pickupTimeLabel} • ${order.paymentMethod.label}',
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Packed $packedCount of ${order.items.length} items',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const Divider(height: 16),
             ...List.generate(order.items.length, (idx) {
