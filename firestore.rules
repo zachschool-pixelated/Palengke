@@ -61,14 +61,30 @@ service cloud.firestore {
 
     match /stalls/{stallId} {
       allow read: if admin() || activeAccount();
-      allow create, update, delete: if admin();
+      allow create, delete: if admin();
+      allow update: if admin()
+        || (ownsStall(stallId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['imageUrl', 'imageStoragePath'])
+          && (
+            !request.resource.data.keys()
+              .hasAny(['imageUrl', 'imageStoragePath'])
+            || (request.resource.data.imageUrl is string
+              && request.resource.data.imageUrl.size() > 0
+              && request.resource.data.imageUrl.matches(
+                'https://firebasestorage.googleapis.com/.*'
+              )
+              && request.resource.data.imageStoragePath.matches(
+                'stall-images/' + stallId + '/image-[0-9]+[.](jpg|png)'
+              ))
+          ));
     }
 
     match /products/{productId} {
       allow read: if admin()
         || (activeAccount()
           && exists(/databases/$(database)/documents/stalls/$(resource.data.stallId))
-          && get(/databases/$(database)/documents/stalls/$(resource.data.stallId)).data.isOpen == true)
+          && get(/databases/$(database)/documents/stalls/$(resource.data.stallId)).data.isOpen != false)
         || ownsStall(resource.data.stallId);
       allow create: if admin()
         || (activeAccount()
@@ -110,7 +126,13 @@ service cloud.firestore {
         && request.resource.data.id == orderId
         && request.resource.data.buyerId == request.auth.uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.stallId is string;
+        && request.resource.data.stallId is string
+        && exists(
+          /databases/$(database)/documents/stalls/$(request.resource.data.stallId)
+        )
+        && get(
+          /databases/$(database)/documents/stalls/$(request.resource.data.stallId)
+        ).data.isOpen != false;
       allow update: if admin()
         || (ownsStall(resource.data.stallId)
           && request.resource.data.buyerId == resource.data.buyerId

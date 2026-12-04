@@ -15,6 +15,7 @@ import 'services/firestore_market_repository.dart';
 import 'services/local_cache_service.dart';
 import 'services/market_repository.dart';
 import 'services/psgc_api_service.dart';
+import 'services/stall_image_service.dart';
 
 /// Root application widget wiring MVC Services, Controllers, and Routes.
 class PalengkeGoApp extends StatelessWidget {
@@ -42,6 +43,9 @@ class PalengkeGoApp extends StatelessWidget {
         Provider<AuthGateway>.value(value: firebaseAuthGateway),
         Provider<FirestoreAdminService>(
           create: (_) => FirestoreAdminService(),
+        ),
+        Provider<StallImageService>(
+          create: (_) => StallImageService(),
         ),
         ChangeNotifierProvider(
           create: (_) => AuthController(authService: authService),

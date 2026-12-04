@@ -1,12 +1,17 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/vendor_controller.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/product_model.dart';
+import '../../models/stall_model.dart';
 import '../../services/firebase_auth_service.dart';
+import '../../services/stall_image_service.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/stall_image_view.dart';
 
 /// Vendor screen to post morning prices per kg/bundle and update stock counts.
 class VendorInventoryView extends StatefulWidget {
@@ -22,8 +27,11 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
   final _unitCtrl = TextEditingController(text: 'kg');
   final _priceCtrl = TextEditingController();
   final _stockCtrl = TextEditingController();
+  final _imagePicker = ImagePicker();
   String? _stallId;
+  StallModel? _stall;
   String? _loadError;
+  bool _isUpdatingStallImage = false;
 
   @override
   void initState() {
@@ -35,6 +43,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
     try {
       final authGateway = context.read<AuthGateway>();
       final vendorController = context.read<VendorController>();
+      final stallImageService = context.read<StallImageService>();
       final stallId = await authGateway.getVendorStallId();
       if (stallId == null || stallId.isEmpty) {
         if (!mounted) return;
@@ -43,10 +52,12 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
         });
         return;
       }
+      final stall = await stallImageService.getOwnedStall(stallId);
       await vendorController.loadVendorWorkspace(stallId);
       if (mounted) {
         setState(() {
           _stallId = stallId;
+          _stall = stall;
           _loadError = vendorController.loadError;
         });
       }
@@ -57,6 +68,8 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
               error.message ?? 'Could not load vendor account details.',
         );
       }
+    } on StateError catch (error) {
+      if (mounted) setState(() => _loadError = error.message);
     }
   }
 
@@ -110,6 +123,100 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
       );
     } on FirebaseException catch (error) {
       if (mounted) _showMessage(error.message ?? 'Could not update stock.');
+    }
+  }
+
+  Future<void> _pickStallImage() async {
+    final stallId = _stallId;
+    if (stallId == null) return;
+    final stallImageService = context.read<StallImageService>();
+
+    setState(() => _isUpdatingStallImage = true);
+    try {
+      final image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+
+      final result = await stallImageService.uploadStallImage(
+        stallId: stallId,
+        image: image,
+      );
+      final stall = await stallImageService.getOwnedStall(stallId);
+      if (mounted) {
+        setState(() => _stall = stall);
+        _showMessage(
+          result.cleanupWarning == null
+              ? 'Stall photo updated.'
+              : 'Photo updated, but the previous photo could not be removed: '
+                    '${result.cleanupWarning}',
+        );
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not upload the stall photo.');
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not select the stall photo.');
+      }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _isUpdatingStallImage = false);
+    }
+  }
+
+  Future<void> _removeStallImage() async {
+    final stallId = _stallId;
+    if (stallId == null) return;
+    final stallImageService = context.read<StallImageService>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove stall photo?'),
+        content: const Text(
+          'The section sample image will be shown instead.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove photo'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+
+    setState(() => _isUpdatingStallImage = true);
+    try {
+      final result = await stallImageService.removeStallImage(stallId);
+      final stall = await stallImageService.getOwnedStall(stallId);
+      if (mounted) {
+        setState(() => _stall = stall);
+        _showMessage(
+          result.cleanupWarning == null
+              ? 'Stall photo removed.'
+              : 'Photo removed, but the stored image could not be deleted: '
+                    '${result.cleanupWarning}',
+        );
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not remove the stall photo.');
+      }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _isUpdatingStallImage = false);
     }
   }
 
@@ -169,6 +276,70 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
           else if (stallId == null)
             const Center(child: CircularProgressIndicator())
           else ...[
+            if (_stall != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Stall Photo',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      StallImageView(
+                        stall: _stall!,
+                        height: 170,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _stall!.imageUrl == null
+                            ? 'A section sample is shown until you add a photo.'
+                            : 'Your stall photo is shown to market visitors.',
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _isUpdatingStallImage
+                                ? null
+                                : _pickStallImage,
+                            icon: _isUpdatingStallImage
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.photo_library_outlined),
+                            label: Text(
+                              _stall!.imageUrl == null
+                                  ? 'Add photo'
+                                  : 'Replace photo',
+                            ),
+                          ),
+                          if (_stall!.imageUrl != null)
+                            TextButton.icon(
+                              onPressed: _isUpdatingStallImage
+                                  ? null
+                                  : _removeStallImage,
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Remove'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 14),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),

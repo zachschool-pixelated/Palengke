@@ -166,6 +166,7 @@ class InMemoryMarketRepository implements MarketRepository {
     // Priority-subscribed stalls (₱100/mo) appear first in the directory.
     final sorted = List<StallModel>.from(_stalls)
       ..sort((a, b) {
+        if (a.isOpen != b.isOpen) return a.isOpen ? -1 : 1;
         if (a.isPriorityFeatured == b.isPriorityFeatured) {
           return a.name.compareTo(b.name);
         }
@@ -191,6 +192,10 @@ class InMemoryMarketRepository implements MarketRepository {
 
   @override
   Future<void> placeOrder(OrderModel order) async {
+    final stallIndex = _stalls.indexWhere((stall) => stall.id == order.stallId);
+    if (stallIndex < 0 || !_stalls[stallIndex].isOpen) {
+      throw StateError('This stall is closed and cannot accept orders.');
+    }
     _orders.insert(0, order);
 
     // Deduct stock counts upon pre-order confirmation.

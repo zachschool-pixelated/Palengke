@@ -8,10 +8,12 @@ class ProductPriceCard extends StatelessWidget {
     super.key,
     required this.product,
     required this.onAddToCart,
+    this.canOrder = true,
   });
 
   final ProductModel product;
   final VoidCallback onAddToCart;
+  final bool canOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +58,7 @@ class ProductPriceCard extends StatelessWidget {
               ),
             ),
             FilledButton.icon(
-              onPressed: product.isAvailable ? onAddToCart : null,
+              onPressed: product.isAvailable && canOrder ? onAddToCart : null,
               icon: const Icon(Icons.add_shopping_cart, size: 18),
               label: const Text('Pre-Order'),
             ),

@@ -157,15 +157,34 @@ class CartCheckoutView extends StatelessWidget {
                             phoneNumber: firebaseUser.phoneNumber ?? '',
                             role: UserRole.buyer,
                           );
-                          final confirmed = await orderCtrl.submitPreOrder(
-                            buyer,
-                          );
-                          if (context.mounted && confirmed != null) {
-                            Navigator.pushReplacementNamed(
-                              context,
-                              AppRoutes.orderConfirmation,
-                              arguments: confirmed,
+                          try {
+                            final confirmed = await orderCtrl.submitPreOrder(
+                              buyer,
                             );
+                            if (context.mounted && confirmed != null) {
+                              Navigator.pushReplacementNamed(
+                                context,
+                                AppRoutes.orderConfirmation,
+                                arguments: confirmed,
+                              );
+                            }
+                          } on FirebaseException catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    error.message ??
+                                        'Could not submit the pre-order.',
+                                  ),
+                                ),
+                              );
+                            }
+                          } on StateError catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(error.message)),
+                              );
+                            }
                           }
                         },
                   style: FilledButton.styleFrom(

@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -20,12 +21,37 @@ class StallDetailView extends StatefulWidget {
 }
 
 class _StallDetailViewState extends State<StallDetailView> {
+  bool _isLoadingProducts = false;
+  String? _productLoadError;
+
   @override
   void initState() {
     super.initState();
+    if (!widget.stall.isOpen) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<StallBoardController>().loadProductsForStall(widget.stall.id);
+      _loadProducts();
     });
+  }
+
+  Future<void> _loadProducts() async {
+    setState(() {
+      _isLoadingProducts = true;
+      _productLoadError = null;
+    });
+    try {
+      await context.read<StallBoardController>().loadProductsForStall(
+        widget.stall.id,
+      );
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        setState(
+          () => _productLoadError =
+              error.message ?? 'Could not load this stall’s products.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingProducts = false);
+    }
   }
 
   @override
@@ -41,10 +67,24 @@ class _StallDetailViewState extends State<StallDetailView> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          StallImageView(
-            stall: widget.stall,
-            height: 190,
-            borderRadius: BorderRadius.zero,
+          Stack(
+            children: [
+              StallImageView(
+                stall: widget.stall,
+                height: 190,
+                borderRadius: BorderRadius.zero,
+              ),
+              if (!widget.stall.isOpen)
+                Positioned(
+                  top: 14,
+                  left: 14,
+                  child: Chip(
+                    avatar: const Icon(Icons.storefront_outlined, size: 18),
+                    label: const Text('Temporarily closed'),
+                    backgroundColor: Colors.white.withValues(alpha: 0.94),
+                  ),
+                ),
+            ],
           ),
           Container(
             color: Colors.white,
@@ -66,7 +106,40 @@ class _StallDetailViewState extends State<StallDetailView> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: products.isEmpty
+            child: !widget.stall.isOpen
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'This stall is closed and is not accepting pre-orders.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : _productLoadError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _productLoadError!,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: _isLoadingProducts ? null : _loadProducts,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _isLoadingProducts
+                ? const Center(child: CircularProgressIndicator())
+                : products.isEmpty
                 ? const Center(child: Text('No morning items posted yet.'))
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -75,6 +148,7 @@ class _StallDetailViewState extends State<StallDetailView> {
                       final product = products[index];
                       return ProductPriceCard(
                         product: product,
+                        canOrder: widget.stall.isOpen,
                         onAddToCart: () {
                           orderCtrl.addToCart(widget.stall, product);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -90,7 +164,7 @@ class _StallDetailViewState extends State<StallDetailView> {
           ),
         ],
       ),
-      bottomNavigationBar: orderCtrl.totalItemCount == 0
+      bottomNavigationBar: orderCtrl.totalItemCount == 0 || !widget.stall.isOpen
           ? null
           : SafeArea(
               child: Padding(

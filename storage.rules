@@ -9,6 +9,14 @@ service firebase.storage {
       return signedIn() && request.auth.token.admin == true;
     }
 
+    function ownsStall(stallId) {
+      let stallPath =
+        /databases/(default)/documents/stalls/$(stallId);
+      return signedIn()
+        && firestore.exists(stallPath)
+        && firestore.get(stallPath).data.vendorId == request.auth.uid;
+    }
+
     match /vendor-applications/{uid}/{fileName} {
       allow read: if admin() || (signedIn() && request.auth.uid == uid);
       allow create, update: if signedIn()
@@ -20,6 +28,18 @@ service firebase.storage {
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png)');
       allow delete: if admin();
+    }
+
+    match /stall-images/{stallId}/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if ownsStall(stallId)
+        && (fileName.matches('image-[0-9]+[.]jpg')
+          || fileName.matches('image-[0-9]+[.]png'))
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png)');
+      allow delete: if ownsStall(stallId)
+        && (fileName.matches('image-[0-9]+[.]jpg')
+          || fileName.matches('image-[0-9]+[.]png'));
     }
   }
 }

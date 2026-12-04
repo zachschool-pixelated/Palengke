@@ -19,6 +19,7 @@ import 'package:palengkego/services/firebase_auth_service.dart';
 import 'package:palengkego/services/market_repository.dart';
 import 'package:palengkego/services/psgc_api_service.dart';
 import 'package:palengkego/views/buyer/market_board_view.dart';
+import 'package:palengkego/views/buyer/stall_detail_view.dart';
 import 'package:palengkego/views/widgets/stall_image_view.dart';
 import 'package:palengkego/models/stall_model.dart';
 import 'package:palengkego/views/admin/widgets/admin_search.dart';
@@ -74,6 +75,48 @@ void main() {
       (image.image as AssetImage).assetName,
       'assets/images/stalls/seafood.png',
     );
+  });
+
+  testWidgets('closed stalls show status and block pre-orders', (tester) async {
+    final repository = InMemoryMarketRepository();
+    const closedStall = StallModel(
+      id: 'closed-stall',
+      vendorId: 'vendor-test',
+      name: 'Closed test stall',
+      section: MarketSection.meat,
+      marketName: 'Test market',
+      city: 'Davao',
+      barangay: 'Agdao',
+      isOpen: false,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+            create: (_) => StallBoardController(
+              repository: repository,
+              psgcApiService: _FakePsgcApiService(),
+            ),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => OrderController(
+              repository: repository,
+              cacheService: LocalCacheService(),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: StallDetailView(stall: closedStall)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Temporarily closed'), findsOneWidget);
+    expect(
+      find.text('This stall is closed and is not accepting pre-orders.'),
+      findsOneWidget,
+    );
+    expect(find.text('Pre-Order'), findsNothing);
   });
 
   testWidgets('only buyers can apply to become vendors from the market board', (

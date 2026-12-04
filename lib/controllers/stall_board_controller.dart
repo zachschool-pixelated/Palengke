@@ -94,6 +94,8 @@ class StallBoardController extends ChangeNotifier {
   }
 
   Future<void> loadProductsForStall(String stallId) async {
+    _activeStallProducts = [];
+    notifyListeners();
     _activeStallProducts = await _repository.getProductsForStall(stallId);
     notifyListeners();
   }

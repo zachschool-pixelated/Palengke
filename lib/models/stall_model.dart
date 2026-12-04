@@ -20,6 +20,7 @@ class StallModel {
     required this.city,
     required this.barangay,
     this.imageUrl,
+    this.imageStoragePath,
     this.imageAssetPath,
     this.isPriorityFeatured = false,
     this.isOpen = true,
@@ -33,6 +34,7 @@ class StallModel {
   final String city;
   final String barangay;
   final String? imageUrl;
+  final String? imageStoragePath;
   final String? imageAssetPath;
 
   /// True when the vendor is subscribed to the ₱100/month priority placement plan.
@@ -48,6 +50,7 @@ class StallModel {
         'city': city,
         'barangay': barangay,
         if (imageUrl != null) 'imageUrl': imageUrl,
+        if (imageStoragePath != null) 'imageStoragePath': imageStoragePath,
         'isPriorityFeatured': isPriorityFeatured,
         'isOpen': isOpen,
       };
@@ -61,6 +64,7 @@ class StallModel {
         city: json['city'] as String,
         barangay: json['barangay'] as String,
         imageUrl: json['imageUrl'] as String?,
+        imageStoragePath: json['imageStoragePath'] as String?,
         isPriorityFeatured: (json['isPriorityFeatured'] as bool?) ?? false,
         isOpen: (json['isOpen'] as bool?) ?? true,
       );

@@ -14,14 +14,12 @@ class FirestoreMarketRepository implements MarketRepository {
 
   @override
   Future<List<StallModel>> getStalls() async {
-    final snapshot = await _db
-        .collection('stalls')
-        .where('isOpen', isEqualTo: true)
-        .get();
+    final snapshot = await _db.collection('stalls').get();
     final stalls = snapshot.docs
         .map((doc) => StallModel.fromJson({...doc.data(), 'id': doc.id}))
         .toList();
     stalls.sort((a, b) {
+      if (a.isOpen != b.isOpen) return a.isOpen ? -1 : 1;
       if (a.isPriorityFeatured == b.isPriorityFeatured) {
         return a.name.compareTo(b.name);
       }
@@ -56,6 +54,12 @@ class FirestoreMarketRepository implements MarketRepository {
       final existingOrder = await transaction.get(orderRef);
       if (existingOrder.exists) {
         throw StateError('This order has already been submitted.');
+      }
+
+      final stallRef = _db.collection('stalls').doc(order.stallId);
+      final stallSnapshot = await transaction.get(stallRef);
+      if (!stallSnapshot.exists || stallSnapshot.data()?['isOpen'] == false) {
+        throw StateError('This stall is closed and cannot accept orders.');
       }
 
       final productRefs = order.items
