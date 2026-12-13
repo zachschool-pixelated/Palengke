@@ -3,24 +3,14 @@ name: PalengkeGo
 description: "Mobile Wet Market Pre-Order & Stall Finder"
 colors:
   market-green: "#173C32"
-  market-green-dark: "#A8D7B5"
   turmeric-light: "#8A6100"
-  turmeric-dark: "#F5C84C"
   seafood-blue: "#2E7186"
-  seafood-blue-dark: "#9AD4E2"
   coral: "#B74639"
-  coral-dark: "#FFB4A9"
   canvas-light: "#F1F5EE"
-  canvas-dark: "#101813"
   surface-light: "#FFFFFF"
-  surface-dark: "#18231D"
-  raised-surface-dark: "#1D2A23"
   ink-light: "#19251F"
-  ink-dark: "#E5EEE7"
   muted-ink-light: "#53635A"
-  muted-ink-dark: "#C1CEC4"
   outline-variant-light: "#CBD6CC"
-  outline-variant-dark: "#425249"
 typography:
   headline:
     fontFamily: "Roboto, Android system sans-serif"
@@ -90,32 +80,32 @@ PalengkeGo's shipped interface uses a practical market-board language: a deep gr
 The same restrained hierarchy extends into buyer ordering, vendor inventory and packing, administrator review, and authentication. This system documents the UI that is in the Flutter code, not a promise that every screen currently shares every market-board detail. The logo and sample marketplace content are product assets; prices, availability, and stall records remain demonstration data rather than verified live market information.
 
 **Key Characteristics:**
-- Market-green framing with pale light surfaces and a distinct dark scheme.
+- Market-green framing with pale light surfaces and a fixed light color scheme.
 - Material 3 controls, system typography, and Android navigation affordances.
 - Compact, content-first cards with visible section and location information.
 - Turmeric for category emphasis and coral for error or unavailable states.
 
 ## Colors
 
-The palette pairs a stable market green with scheme-aware turmeric, seafood blue, and coral; light and dark values are separately specified in the frontmatter.
+The palette uses market green with turmeric, seafood blue, and coral on light surfaces.
 
 ### Primary
-- **Market Green:** The primary brand role and light-mode app bar; dark mode switches the primary role to a readable pale green.
+- **Market Green:** The primary brand role and app bar.
 
 ### Secondary
-- **Turmeric:** Category emphasis and secondary actions. Light mode uses a darker gold for contrast; dark mode uses the brighter amber.
+- **Turmeric:** Category emphasis and secondary actions, using the contrast-safe darker gold.
 
 ### Tertiary
-- **Seafood Blue:** The tertiary section-badge color, with a lighter role in dark mode.
+- **Seafood Blue:** The tertiary section-badge color.
 
 ### Neutral
-- **Pale Market Canvas:** Light scaffold background; dark mode uses a near-black green canvas.
-- **Clean Surface:** Light cards and fields are white; dark surfaces step from the deep app surface to a raised green-charcoal card/input surface.
-- **Market Ink:** Primary text uses a dark green-black in light mode and a pale green-white in dark mode.
-- **Soft Outline:** Borders and secondary text use scheme-specific green-gray values.
+- **Pale Market Canvas:** The scaffold background.
+- **Clean Surface:** Cards, fields, and navigation surfaces are white.
+- **Market Ink:** Primary text uses a dark green-black for legibility.
+- **Soft Outline:** Borders and secondary text use green-gray values.
 
 ### Named Rules
-**The Scheme-Pair Rule.** Resolve UI color through the active light or dark Material scheme. Do not carry light-only surface or text colors into dark components.
+**The Light-Scheme Rule.** Resolve UI color through the fixed light Material scheme and its semantic roles.
 
 **The Section-Color Rule.** Use the section badge mapping already in code—vegetables to primary, meat to error, seafood to tertiary, fruits to secondary. Do not assign new meanings to these accents.
 
@@ -144,7 +134,7 @@ The stall grid uses two columns below 720 logical pixels of available width and 
 
 ## Elevation & Depth
 
-Depth is restrained and Material-led: the shared card theme uses a subtle elevation and an outline, while the stall card raises its elevation slightly and clips its contents. Themed surfaces do most of the separation work, especially in dark mode. No custom motion or shadow vocabulary is defined globally.
+Depth is restrained and Material-led: the shared card theme uses a subtle elevation and an outline, while the stall card raises its elevation slightly and clips its contents. Themed surfaces do most of the separation work. No custom motion or shadow vocabulary is defined globally.
 
 ### Named Rules
 **The Outline-Plus-Tone Rule.** Separate cards and fields with the theme's surface and outline roles; keep shadows subtle rather than using a hard offset shadow.
@@ -169,7 +159,7 @@ Controls and cards use gently rounded, Material-style rectangles rather than sha
 
 ### Cards / Containers
 - **Corner Style:** Shared cards use `{rounded.card}`; market stall cards use `{rounded.stall-card}`.
-- **Background:** White in light mode and raised green-charcoal in dark mode; the outer scaffold and app surface are separate theme roles.
+- **Background:** White cards on the pale market canvas; the outer scaffold and card surfaces remain distinct.
 - **Shadow Strategy:** Low shared elevation; the stall card has a modest local override. See Elevation & Depth.
 - **Border:** A one-pixel outline-variant edge; the stall-card border is softened slightly.
 - **Internal Padding:** Common card interiors use 9–14dp, depending on content density.
@@ -180,7 +170,7 @@ Controls and cards use gently rounded, Material-style rectangles rather than sha
 - **Error / Disabled:** Error borders use the error role; disabled controls use Material's state behavior.
 
 ### Navigation
-- **Style:** Standard Material app bars; the branded app-bar title combines the supplied logo with a one-line ellipsized title. The administrator surface uses a Material `NavigationDrawer`. Theme mode follows Android system preference.
+- **Style:** Standard Material app bars; the branded app-bar title combines the supplied logo with a one-line ellipsized title. The administrator surface uses a Material `NavigationDrawer`. The app always uses its light theme.
 - **Mobile treatment:** Use native Material navigation and safe-area behavior already present in the relevant surface; no global bottom navigation bar is configured.
 
 ### Market Section Badge
@@ -190,12 +180,12 @@ The badge maps the market's four sections to existing scheme roles, places a sma
 The buyer board card combines the stall illustration, name, section stamp, market and barangay/city, plus an explicit “View stall” action. “Featured” and “Closed” labels appear only when their corresponding stall state is present.
 
 ### Product Price Card
-Product name and price-per-unit form the primary reading order; stock or out-of-stock status follows, with a `Pre-Order` action at the trailing edge. The action is disabled when the product is unavailable or ordering is not permitted.
+When present, the product photo leads as a compact thumbnail; product name and price-per-unit form the primary reading order, followed by stock status and a trailing `Pre-Order` action. A missing or failed photo never hides product details, and the action is disabled when the product is unavailable or ordering is not permitted.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use the light/dark color pairs in the frontmatter according to the active theme; the app follows system theme mode.
+- **Do** use semantic colors from the fixed light Material scheme.
 - **Do** keep section, market, barangay/city, price, unit, and stock details adjacent to their product or stall.
 - **Do** use the supplied logo and stall-section illustrations where those assets are already used.
 - **Do** preserve the demonstration-data truth: sample prices, stock, and stall records are not authoritative live listings.

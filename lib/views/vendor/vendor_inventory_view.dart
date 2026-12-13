@@ -30,8 +30,12 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
   final _imagePicker = ImagePicker();
   String? _stallId;
   StallModel? _stall;
+  XFile? _productImage;
+  Uint8List? _productImageBytes;
   String? _loadError;
   bool _isUpdatingStallImage = false;
+  bool _isPickingProductImage = false;
+  bool _isSubmittingProduct = false;
 
   @override
   void initState() {
@@ -83,30 +87,97 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
   }
 
   Future<void> _submitProduct(VendorController vendor, String stallId) async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmittingProduct || !_formKey.currentState!.validate()) return;
 
+    setState(() => _isSubmittingProduct = true);
+    String? uploadedImageUrl;
     try {
+      final productImage = _productImage;
+      if (productImage != null) {
+        uploadedImageUrl = await context
+            .read<StallImageService>()
+            .uploadProductImage(stallId: stallId, image: productImage);
+      }
+
       await vendor.saveProduct(
         stallId: stallId,
         name: _nameCtrl.text,
         unitLabel: _unitCtrl.text,
         pricePerUnit: double.parse(_priceCtrl.text),
         stockCount: int.parse(_stockCtrl.text),
+        imageUrl: uploadedImageUrl,
       );
 
       _nameCtrl.clear();
       _priceCtrl.clear();
       _stockCtrl.clear();
+      if (mounted) {
+        setState(() {
+          _productImage = null;
+          _productImageBytes = null;
+        });
+      }
 
       if (mounted) {
-        _showMessage('Morning price & stock updated!');
+        _showMessage('Morning item published!');
       }
     } on FirebaseException catch (error) {
       if (mounted) {
-        _showMessage(error.message ?? 'Could not save product.');
+        final message = error.message ?? 'Could not save product.';
+        _showMessage(_withImageUploadWarning(message, uploadedImageUrl));
       }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        final message = error.message ?? 'Could not read the selected photo.';
+        _showMessage(_withImageUploadWarning(message, uploadedImageUrl));
+      }
+    } on StateError catch (error) {
+      if (mounted) {
+        _showMessage(_withImageUploadWarning(error.message, uploadedImageUrl));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingProduct = false);
     }
   }
+
+  Future<void> _pickProductImage() async {
+    if (_isPickingProductImage || _isSubmittingProduct) return;
+    setState(() => _isPickingProductImage = true);
+    try {
+      final image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (mounted) {
+        setState(() {
+          _productImage = image;
+          _productImageBytes = bytes;
+        });
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not select the product photo.');
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingProductImage = false);
+    }
+  }
+
+  void _removeProductImage() {
+    setState(() {
+      _productImage = null;
+      _productImageBytes = null;
+    });
+  }
+
+  String _withImageUploadWarning(String message, String? uploadedImageUrl) =>
+      uploadedImageUrl == null
+      ? message
+      : '$message The uploaded photo may remain in the Cloudinary media library.';
 
   Future<void> _quickRestock(
     VendorController vendor,
@@ -120,6 +191,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
         unitLabel: product.unitLabel,
         pricePerUnit: product.pricePerUnit,
         stockCount: product.stockCount + 5,
+        imageUrl: product.imageUrl,
       );
     } on FirebaseException catch (error) {
       if (mounted) _showMessage(error.message ?? 'Could not update stock.');
@@ -179,9 +251,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Remove stall photo?'),
-        content: const Text(
-          'The section sample image will be shown instead.',
-        ),
+        content: const Text('The section sample image will be shown instead.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -291,10 +361,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      StallImageView(
-                        stall: _stall!,
-                        height: 170,
-                      ),
+                      StallImageView(stall: _stall!, height: 170),
                       const SizedBox(height: 8),
                       Text(
                         _stall!.imageUrl == null
@@ -365,14 +432,79 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                             (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
                       const SizedBox(height: 10),
+                      Text(
+                        'Product photo (optional)',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      if (_productImageBytes == null)
+                        OutlinedButton.icon(
+                          onPressed:
+                              _isPickingProductImage || _isSubmittingProduct
+                              ? null
+                              : _pickProductImage,
+                          icon: _isPickingProductImage
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.add_photo_alternate_outlined),
+                          label: const Text('Add product photo'),
+                        )
+                      else
+                        Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.memory(
+                                _productImageBytes!,
+                                width: 84,
+                                height: 84,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        _isPickingProductImage ||
+                                            _isSubmittingProduct
+                                        ? null
+                                        : _pickProductImage,
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                    ),
+                                    label: const Text('Change'),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _isSubmittingProduct
+                                        ? null
+                                        : _removeProductImage,
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: const Text('Remove'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 12),
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final fields = [
                             TextFormField(
                               controller: _priceCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               decoration: const InputDecoration(
                                 labelText: 'Price (₱)',
                               ),
@@ -413,9 +545,11 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                           }
                           return Row(
                             children: [
-                              for (var index = 0;
-                                  index < fields.length;
-                                  index++) ...[
+                              for (
+                                var index = 0;
+                                index < fields.length;
+                                index++
+                              ) ...[
                                 if (index > 0) const SizedBox(width: 8),
                                 Expanded(child: fields[index]),
                               ],
@@ -425,9 +559,23 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
                       ),
                       const SizedBox(height: 12),
                       FilledButton.icon(
-                        onPressed: () => _submitProduct(vendor, stallId),
-                        icon: const Icon(Icons.publish),
-                        label: const Text('Publish to Price Board'),
+                        onPressed: _isSubmittingProduct
+                            ? null
+                            : () => _submitProduct(vendor, stallId),
+                        icon: _isSubmittingProduct
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.publish),
+                        label: Text(
+                          _isSubmittingProduct
+                              ? 'Publishing...'
+                              : 'Publish to Price Board',
+                        ),
                       ),
                     ],
                   ),

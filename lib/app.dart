@@ -47,6 +47,7 @@ class PalengkeGoApp extends StatelessWidget {
         Provider<StallImageService>(
           create: (_) => StallImageService(),
         ),
+        Provider<PsgcApiService>.value(value: psgcApiService),
         ChangeNotifierProvider(
           create: (_) => AuthController(authService: authService),
         ),
@@ -73,8 +74,7 @@ class PalengkeGoApp extends StatelessWidget {
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.light,
         initialRoute: AppRoutes.splash,
         onGenerateRoute: AppRoutes.onGenerateRoute,
       ),

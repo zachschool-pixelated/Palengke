@@ -78,6 +78,10 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     setState(() => _loadDashboardData(service));
   }
 
+  void _selectSection(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<AuthDestination>(
@@ -115,7 +119,10 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
 
   Widget _buildDashboard() {
     final pages = [
-      AdminOverviewView(summary: _overview),
+      AdminOverviewView(
+        summary: _overview,
+        onSectionSelected: _selectSection,
+      ),
       AdminApplicationsView(
         applications: _applications,
         onChanged: _refreshData,
@@ -146,7 +153,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
           Navigator.pop(context);
-          setState(() => _selectedIndex = index);
+          _selectSection(index);
         },
         children: const [
           Padding(

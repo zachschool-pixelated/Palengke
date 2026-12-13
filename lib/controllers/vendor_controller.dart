@@ -55,6 +55,7 @@ class VendorController extends ChangeNotifier {
     required String unitLabel,
     required double pricePerUnit,
     required int stockCount,
+    String? imageUrl,
   }) async {
     final product = ProductModel(
       id: existingProductId ?? 'prod-${DateTime.now().millisecondsSinceEpoch}',
@@ -64,6 +65,7 @@ class VendorController extends ChangeNotifier {
       pricePerUnit: pricePerUnit,
       stockCount: stockCount,
       updatedAt: DateTime.now(),
+      imageUrl: imageUrl,
     );
 
     await _repository.upsertProduct(product);

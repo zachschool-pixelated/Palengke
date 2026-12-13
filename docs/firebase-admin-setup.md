@@ -4,12 +4,12 @@ The app's admin dashboard is gated by the Firebase Auth custom claim
 `admin: true`. Do not grant the claim from Flutter or from a Firestore user
 profile. Only run the Admin SDK tool from a trusted machine.
 
-1. In Firebase Console, create the Cloud Firestore database and Storage bucket
-   for project `palengkego-20e41`.
-2. Deploy the repository's Firestore and Storage rules:
+1. In Firebase Console, create the Cloud Firestore database for project
+   `palengkego-20e41`.
+2. Deploy the repository's Firestore rules:
 
    ```powershell
-   firebase.cmd deploy --project palengkego-20e41 --only firestore:rules,storage
+   firebase.cmd deploy --project palengkego-20e41 --only firestore:rules
    ```
 
 3. Configure trusted local Admin SDK credentials. For example, use
@@ -27,10 +27,10 @@ profile. Only run the Admin SDK tool from a trusted machine.
 
 5. Sign out of PalengkeGo and sign back in to refresh the ID token.
 
-Vendor application documents are uploaded to private Storage paths and can be
-read only by the applicant or an admin. An account can submit one application;
-only an admin can approve or reject it. Approval creates the vendor profile and
-stall. Rejected applicants must contact an admin; they cannot edit or resubmit.
-Firestore starts empty: the old sample stalls were in-memory demo data and are
-not copied. The first approved vendor application creates a live stall, and
-vendors can then publish products to it.
+Vendor applications do not upload identity or authorization documents. Admins
+must verify those documents directly with applicants before approving them.
+An account can submit one application; only an admin can approve or reject it.
+Approval creates the vendor profile and stall. Rejected applicants must contact
+an admin; they cannot edit or resubmit. Firestore starts empty: the old sample
+stalls were in-memory demo data and are not copied. The first approved vendor
+application creates a live stall, and vendors can then publish products to it.

@@ -12,7 +12,7 @@ class AppConstants {
   static const double prioritySubscriptionPhp = 100.0;
 
   /// Philippine Standard Geographic Code (PSGC) REST API base URL.
-  static const String psgcBaseUrl = 'https://psgc.gitlab.io/api';
+  static const String psgcBaseUrl = 'https://psgc.cloud/api/v2';
 
   /// Preset morning pickup slots for pre-orders.
   static const List<String> pickupTimeSlots = [

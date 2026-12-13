@@ -51,10 +51,6 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.applicantId == uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.idProofPath
-          == 'vendor-applications/' + uid + '/id-proof'
-        && request.resource.data.stallProofPath
-          == 'vendor-applications/' + uid + '/stall-proof'
         && !exists(/databases/$(database)/documents/vendorApplications/$(uid));
       allow update, delete: if admin();
     }
@@ -72,11 +68,10 @@ service cloud.firestore {
             || (request.resource.data.imageUrl is string
               && request.resource.data.imageUrl.size() > 0
               && request.resource.data.imageUrl.matches(
-                'https://firebasestorage.googleapis.com/.*'
+                'https://res.cloudinary.com/smbcus4l/image/upload/.*'
               )
-              && request.resource.data.imageStoragePath.matches(
-                'stall-images/' + stallId + '/image-[0-9]+[.](jpg|png)'
-              ))
+              && !request.resource.data.keys()
+                .hasAny(['imageStoragePath']))
           ));
     }
 

@@ -26,8 +26,12 @@ class StallBoardController extends ChangeNotifier {
   MarketLocationModel? _selectedBarangay;
   String _searchQuery = '';
   bool _isLoading = false;
+  bool _isLoadingLocations = false;
+  String? _locationError;
 
   bool get isLoading => _isLoading;
+  bool get isLoadingLocations => _isLoadingLocations;
+  String? get locationError => _locationError;
   MarketSection? get selectedSection => _selectedSection;
   MarketLocationModel? get selectedCity => _selectedCity;
   MarketLocationModel? get selectedBarangay => _selectedBarangay;
@@ -57,10 +61,53 @@ class StallBoardController extends ChangeNotifier {
     notifyListeners();
     try {
       _allStalls = await _repository.getStalls();
-      _cities = await _psgcApiService.fetchCities(regionCode: '110000000');
+      await _loadCities();
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _loadCities() async {
+    try {
+      _cities = await _psgcApiService.fetchCities(regionCode: '1100000000');
+      _locationError = null;
+    } on StateError catch (error) {
+      _cities = [];
+      _locationError = error.message.toString();
+    } on FormatException catch (error) {
+      _cities = [];
+      _locationError = error.message.toString();
+    }
+  }
+
+  Future<void> retryLocationLoad() async {
+    if (_isLoadingLocations) return;
+    _isLoadingLocations = true;
+    notifyListeners();
+    try {
+      final selectedCity = _selectedCity;
+      if (selectedCity == null) {
+        await _loadCities();
+      } else {
+        await _loadBarangays(selectedCity);
+      }
+    } finally {
+      _isLoadingLocations = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadBarangays(MarketLocationModel city) async {
+    try {
+      _barangays = await _psgcApiService.fetchBarangays(city.code);
+      _locationError = null;
+    } on StateError catch (error) {
+      _barangays = [];
+      _locationError = error.message.toString();
+    } on FormatException catch (error) {
+      _barangays = [];
+      _locationError = error.message.toString();
     }
   }
 
@@ -82,9 +129,19 @@ class StallBoardController extends ChangeNotifier {
   Future<void> selectCity(MarketLocationModel? city) async {
     _selectedCity = city;
     _selectedBarangay = null;
-    _barangays = city == null
-        ? []
-        : await _psgcApiService.fetchBarangays(city.code);
+    _barangays = [];
+    _locationError = null;
+    if (city == null) {
+      notifyListeners();
+      return;
+    }
+    _isLoadingLocations = true;
+    notifyListeners();
+    try {
+      await _loadBarangays(city);
+    } finally {
+      _isLoadingLocations = false;
+    }
     notifyListeners();
   }
 

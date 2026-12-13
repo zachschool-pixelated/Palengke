@@ -8,6 +8,7 @@ class ProductModel {
     required this.pricePerUnit,
     required this.stockCount,
     required this.updatedAt,
+    this.imageUrl,
   });
 
   final String id;
@@ -19,6 +20,7 @@ class ProductModel {
   final double pricePerUnit;
   final int stockCount;
   final DateTime updatedAt;
+  final String? imageUrl;
 
   bool get isAvailable => stockCount > 0;
 
@@ -28,6 +30,7 @@ class ProductModel {
     double? pricePerUnit,
     int? stockCount,
     DateTime? updatedAt,
+    String? imageUrl,
   }) {
     return ProductModel(
       id: id,
@@ -37,6 +40,7 @@ class ProductModel {
       pricePerUnit: pricePerUnit ?? this.pricePerUnit,
       stockCount: stockCount ?? this.stockCount,
       updatedAt: updatedAt ?? this.updatedAt,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 
@@ -48,6 +52,7 @@ class ProductModel {
         'pricePerUnit': pricePerUnit,
         'stockCount': stockCount,
         'updatedAt': updatedAt.toIso8601String(),
+        if (imageUrl != null) 'imageUrl': imageUrl,
       };
 
   factory ProductModel.fromJson(Map<String, dynamic> json) => ProductModel(
@@ -58,5 +63,6 @@ class ProductModel {
         pricePerUnit: (json['pricePerUnit'] as num).toDouble(),
         stockCount: (json['stockCount'] as num).toInt(),
         updatedAt: DateTime.parse(json['updatedAt'] as String),
+        imageUrl: json['imageUrl'] as String?,
       );
 }

@@ -1,8 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import '../models/admin_audit_log_model.dart';
 import '../models/order_model.dart';
@@ -12,21 +9,14 @@ import '../models/vendor_application_model.dart';
 class FirestoreAdminService {
   FirestoreAdminService({
     this.firestore,
-    this.storage,
     this.auth,
   });
 
   final FirebaseFirestore? firestore;
-  final FirebaseStorage? storage;
   final FirebaseAuth? auth;
 
   FirebaseFirestore get _db => firestore ?? FirebaseFirestore.instance;
-  FirebaseStorage get _files => storage ?? FirebaseStorage.instance;
   FirebaseAuth get _auth => auth ?? FirebaseAuth.instance;
-
-  Future<Uint8List?> downloadApplicationProof(String path) {
-    return _files.ref(path).getData(10 * 1024 * 1024);
-  }
 
   Future<VendorApplicationModel?> getApplication(String applicantId) async {
     final snapshot = await _db
@@ -121,7 +111,14 @@ class FirestoreAdminService {
     VendorApplicationModel application, {
     required bool approve,
     required String note,
+    required bool documentsVerifiedManually,
   }) async {
+    if (approve && !documentsVerifiedManually) {
+      throw StateError(
+        'Verify the applicant documents outside the app before approval.',
+      );
+    }
+
     final applicationRef = _db
         .collection('vendorApplications')
         .doc(application.id);
@@ -142,6 +139,7 @@ class FirestoreAdminService {
             : VendorApplicationStatus.rejected.name,
         'reviewNote': note.trim(),
         'reviewedAt': DateTime.now().toIso8601String(),
+        if (approve) 'documentsVerifiedManually': true,
       };
 
       transaction.update(applicationRef, reviewData);
@@ -154,8 +152,12 @@ class FirestoreAdminService {
           targetType: 'vendor_application',
           targetId: application.applicantId,
           targetName: application.stallName,
-          details: note.trim().isEmpty
-              ? 'Application ${approve ? 'approved' : 'rejected'}.'
+          details: approve
+              ? note.trim().isEmpty
+                    ? 'Documents verified manually.'
+                    : 'Documents verified manually. ${note.trim()}'
+              : note.trim().isEmpty
+              ? 'Application rejected.'
               : note.trim(),
         ),
       );
@@ -180,6 +182,12 @@ class FirestoreAdminService {
           'marketName': application.marketName,
           'city': application.city,
           'barangay': application.barangay,
+          'region': application.region,
+          'province': application.province,
+          'regionCode': application.regionCode,
+          'provinceCode': application.provinceCode,
+          'cityCode': application.cityCode,
+          'barangayCode': application.barangayCode,
           'isPriorityFeatured': false,
           'isOpen': true,
         });

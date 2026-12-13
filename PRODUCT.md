@@ -9,7 +9,7 @@ android
 ## Users
 
 - Buyers discover market stalls and pre-order products.
-- Vendors manage their products and incoming orders.
+- Vendors manage products and optional product photos, plus incoming orders.
 - Admins review vendor applications and oversee marketplace activity.
 
 ## Product Purpose

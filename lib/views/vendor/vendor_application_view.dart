@@ -1,13 +1,14 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/market_location_model.dart';
 import '../../models/stall_model.dart';
 import '../../models/vendor_application_model.dart';
 import '../../services/firestore_admin_service.dart';
+import '../../services/psgc_api_service.dart';
 
 class VendorApplicationView extends StatefulWidget {
   const VendorApplicationView({super.key});
@@ -21,16 +22,21 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
   final _phoneController = TextEditingController();
   final _stallController = TextEditingController();
   final _marketController = TextEditingController();
-  final _cityController = TextEditingController();
-  final _barangayController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _imagePicker = ImagePicker();
 
+  List<MarketLocationModel> _regions = [];
+  List<MarketLocationModel> _provinces = [];
+  List<MarketLocationModel> _cities = [];
+  List<MarketLocationModel> _barangays = [];
+  MarketLocationModel? _selectedRegion;
+  MarketLocationModel? _selectedProvince;
+  MarketLocationModel? _selectedCity;
+  MarketLocationModel? _selectedBarangay;
   MarketSection _section = MarketSection.vegetables;
-  XFile? _idProof;
-  XFile? _stallProof;
   Future<VendorApplicationModel?>? _existingApplication;
   bool _isSubmitting = false;
+  bool _isLoadingLocations = false;
+  String? _locationError;
 
   @override
   void initState() {
@@ -40,6 +46,9 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
       _existingApplication = context
           .read<FirestoreAdminService>()
           .getApplication(user.uid);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadRegions());
+      });
     }
   }
 
@@ -48,18 +57,155 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
     _phoneController.dispose();
     _stallController.dispose();
     _marketController.dispose();
-    _cityController.dispose();
-    _barangayController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
 
+  Future<void> _loadRegions() async {
+    setState(() {
+      _isLoadingLocations = true;
+      _locationError = null;
+    });
+    try {
+      final regions = await context.read<PsgcApiService>().fetchRegions();
+      if (!mounted) return;
+      setState(() {
+        _regions = regions;
+        _isLoadingLocations = false;
+      });
+    } on StateError catch (error) {
+      if (mounted) _setLocationError(error.message);
+    } on FormatException catch (error) {
+      if (mounted) _setLocationError(error.message.toString());
+    }
+  }
+
+  Future<void> _loadProvinces(MarketLocationModel region) async {
+    setState(() {
+      _isLoadingLocations = true;
+      _locationError = null;
+    });
+    try {
+      final service = context.read<PsgcApiService>();
+      final provinces = await service.fetchProvinces(region.code);
+      final cities = provinces.isEmpty
+          ? await service.fetchCities(regionCode: region.code)
+          : <MarketLocationModel>[];
+      if (!mounted) return;
+      setState(() {
+        _provinces = provinces;
+        _cities = cities;
+        _isLoadingLocations = false;
+      });
+    } on StateError catch (error) {
+      if (mounted) _setLocationError(error.message);
+    } on FormatException catch (error) {
+      if (mounted) _setLocationError(error.message.toString());
+    }
+  }
+
+  Future<void> _loadCities({String? provinceCode, String? regionCode}) async {
+    setState(() {
+      _isLoadingLocations = true;
+      _locationError = null;
+    });
+    try {
+      final cities = await context.read<PsgcApiService>().fetchCities(
+        regionCode: regionCode,
+        provinceCode: provinceCode,
+      );
+      if (!mounted) return;
+      setState(() {
+        _cities = cities;
+        _isLoadingLocations = false;
+      });
+    } on StateError catch (error) {
+      if (mounted) _setLocationError(error.message);
+    } on FormatException catch (error) {
+      if (mounted) _setLocationError(error.message.toString());
+    }
+  }
+
+  Future<void> _loadBarangays(MarketLocationModel city) async {
+    setState(() {
+      _isLoadingLocations = true;
+      _locationError = null;
+    });
+    try {
+      final barangays = await context
+          .read<PsgcApiService>()
+          .fetchBarangays(city.code);
+      if (!mounted) return;
+      setState(() {
+        _barangays = barangays;
+        _isLoadingLocations = false;
+      });
+    } on StateError catch (error) {
+      if (mounted) _setLocationError(error.message);
+    } on FormatException catch (error) {
+      if (mounted) _setLocationError(error.message.toString());
+    }
+  }
+
+  void _setLocationError(String message) {
+    setState(() {
+      _locationError = message;
+      _isLoadingLocations = false;
+    });
+  }
+
+  void _selectRegion(MarketLocationModel? region) {
+    setState(() {
+      _selectedRegion = region;
+      _selectedProvince = null;
+      _selectedCity = null;
+      _selectedBarangay = null;
+      _provinces = [];
+      _cities = [];
+      _barangays = [];
+      _locationError = null;
+    });
+    if (region != null) unawaited(_loadProvinces(region));
+  }
+
+  void _selectProvince(MarketLocationModel? province) {
+    setState(() {
+      _selectedProvince = province;
+      _selectedCity = null;
+      _selectedBarangay = null;
+      _cities = [];
+      _barangays = [];
+      _locationError = null;
+    });
+    if (province != null) {
+      unawaited(_loadCities(provinceCode: province.code));
+    }
+  }
+
+  void _selectCity(MarketLocationModel? city) {
+    setState(() {
+      _selectedCity = city;
+      _selectedBarangay = null;
+      _barangays = [];
+      _locationError = null;
+    });
+    if (city != null) unawaited(_loadBarangays(city));
+  }
+
+  void _retryLocationLoad() {
+    if (_selectedCity != null) {
+      unawaited(_loadBarangays(_selectedCity!));
+    } else if (_selectedProvince != null) {
+      unawaited(_loadCities(provinceCode: _selectedProvince!.code));
+    } else if (_selectedRegion != null) {
+      unawaited(_loadProvinces(_selectedRegion!));
+    } else {
+      unawaited(_loadRegions());
+    }
+  }
+
   Future<void> _submitApplication() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_idProof == null || _stallProof == null) {
-      _showMessage('Add a valid ID photo and a stall/market proof photo.');
-      return;
-    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       _showMessage('Sign in before submitting a vendor application.');
@@ -69,12 +215,6 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
     setState(() => _isSubmitting = true);
     try {
       final adminService = context.read<FirestoreAdminService>();
-      final idProofPath = await _uploadProof(user.uid, 'id-proof', _idProof!);
-      final stallProofPath = await _uploadProof(
-        user.uid,
-        'stall-proof',
-        _stallProof!,
-      );
       final application = VendorApplicationModel(
         id: user.uid,
         applicantId: user.uid,
@@ -86,11 +226,15 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
         stallName: _stallController.text.trim(),
         section: _section,
         marketName: _marketController.text.trim(),
-        city: _cityController.text.trim(),
-        barangay: _barangayController.text.trim(),
+        city: _selectedCity!.name,
+        barangay: _selectedBarangay!.name,
+        region: _selectedRegion!.name,
+        province: _selectedProvince?.name ?? '',
+        regionCode: _selectedRegion!.code,
+        provinceCode: _selectedProvince?.code ?? '',
+        cityCode: _selectedCity!.code,
+        barangayCode: _selectedBarangay!.code,
         businessDescription: _descriptionController.text.trim(),
-        idProofPath: idProofPath,
-        stallProofPath: stallProofPath,
         status: VendorApplicationStatus.pending,
         submittedAt: DateTime.now(),
       );
@@ -102,56 +246,12 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
       }
     } on FirebaseException catch (error) {
       if (mounted) {
-        _showMessage(
-          error.message ?? 'Could not submit the application. Try again later.',
-        );
+        _showMessage(error.message ?? 'Could not submit the application.');
       }
     } on StateError catch (error) {
       if (mounted) _showMessage(error.message);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  Future<String> _uploadProof(String uid, String name, XFile file) async {
-    final bytes = await file.readAsBytes();
-    if (bytes.length > 10 * 1024 * 1024) {
-      throw StateError('Each verification photo must be smaller than 10 MB.');
-    }
-    final contentType = file.mimeType;
-    if (contentType != 'image/jpeg' && contentType != 'image/png') {
-      throw StateError('Choose a JPG or PNG verification photo.');
-    }
-    final reference = FirebaseStorage.instance.ref(
-      'vendor-applications/$uid/$name',
-    );
-    final upload = await reference.putData(
-      bytes,
-      SettableMetadata(contentType: contentType),
-    );
-    return upload.ref.fullPath;
-  }
-
-  Future<void> _pickProof({required bool forId}) async {
-    try {
-      final image = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 85,
-      );
-      if (image != null && mounted) {
-        setState(() {
-          if (forId) {
-            _idProof = image;
-          } else {
-            _stallProof = image;
-          }
-        });
-      }
-    } on FirebaseException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Could not select the photo.');
-    } on PlatformException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Could not select the photo.');
     }
   }
 
@@ -215,6 +315,8 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
                     subtitle: Text(
                       existing.reviewNote?.isNotEmpty == true
                           ? existing.reviewNote!
+                          : existing.status == VendorApplicationStatus.pending
+                          ? 'Your application is on file. An administrator will verify your ID and stall/market authorization outside the app.'
                           : 'Your application is on file. Contact an administrator if you need an update.',
                     ),
                   ),
@@ -224,7 +326,15 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
                   'Application for ${existing.stallName}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text('${existing.marketName}, ${existing.barangay}, ${existing.city}'),
+                Text(
+                  [
+                    existing.marketName,
+                    existing.barangay,
+                    existing.city,
+                    if (existing.province.isNotEmpty) existing.province,
+                    if (existing.region.isNotEmpty) existing.region,
+                  ].join(', '),
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Applications are reviewed by an administrator. This account can submit only one application; please contact the administrator if it was rejected.',
@@ -244,7 +354,7 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Upload clear photos of a valid ID and your stall or market authorization. An administrator will review them and contact you if needed. You cannot edit or resubmit after submitting.',
+                  'An administrator must verify your government ID and stall/market authorization outside the app before approval. Do not upload sensitive documents here. You cannot edit or resubmit after submitting.',
                 ),
                 const SizedBox(height: 20),
                 TextFormField(
@@ -281,21 +391,80 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
                 const SizedBox(height: 12),
                 _requiredField(_marketController, 'Public market'),
                 const SizedBox(height: 12),
-                _requiredField(_cityController, 'City / municipality'),
-                const SizedBox(height: 12),
-                _requiredField(_barangayController, 'Barangay'),
-                const SizedBox(height: 12),
-                _proofPicker(
-                  label: 'Valid government ID',
-                  file: _idProof,
-                  onPressed: () => _pickProof(forId: true),
+                _locationDropdown(
+                  label: 'Region',
+                  value: _selectedRegion,
+                  options: _regions,
+                  enabled: !_isLoadingLocations && _regions.isNotEmpty,
+                  isRequired: true,
+                  hint: _isLoadingLocations && _regions.isEmpty
+                      ? 'Loading regions...'
+                      : 'Select a region',
+                  onChanged: _selectRegion,
                 ),
                 const SizedBox(height: 12),
-                _proofPicker(
-                  label: 'Stall / market authorization proof',
-                  file: _stallProof,
-                  onPressed: () => _pickProof(forId: false),
+                _locationDropdown(
+                  label: 'Province',
+                  value: _selectedProvince,
+                  options: _provinces,
+                  enabled:
+                      !_isLoadingLocations &&
+                      _selectedRegion != null &&
+                      _provinces.isNotEmpty,
+                  isRequired: _provinces.isNotEmpty,
+                  hint: _selectedRegion == null
+                      ? 'Select a region first'
+                      : _locationError != null && _provinces.isEmpty
+                      ? 'Unable to load provinces'
+                      : _provinces.isEmpty
+                      ? 'Not used for this region'
+                      : 'Select a province',
+                  onChanged: _selectProvince,
                 ),
+                const SizedBox(height: 12),
+                _locationDropdown(
+                  label: 'City / municipality',
+                  value: _selectedCity,
+                  options: _cities,
+                  enabled:
+                      !_isLoadingLocations &&
+                      _selectedRegion != null &&
+                      _cities.isNotEmpty,
+                  isRequired: true,
+                  hint: _cities.isEmpty
+                      ? 'Select a region and province first'
+                      : 'Select a city / municipality',
+                  onChanged: _selectCity,
+                ),
+                const SizedBox(height: 12),
+                _locationDropdown(
+                  label: 'Barangay',
+                  value: _selectedBarangay,
+                  options: _barangays,
+                  enabled:
+                      !_isLoadingLocations &&
+                      _selectedCity != null &&
+                      _barangays.isNotEmpty,
+                  isRequired: true,
+                  hint: _barangays.isEmpty
+                      ? 'Select a city / municipality first'
+                      : 'Select a barangay',
+                  onChanged: (barangay) {
+                    setState(() => _selectedBarangay = barangay);
+                  },
+                ),
+                if (_locationError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _locationError!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                  TextButton.icon(
+                    onPressed: _isLoadingLocations ? null : _retryLocationLoad,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry address lookup'),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _descriptionController,
@@ -338,15 +507,32 @@ class _VendorApplicationViewState extends State<VendorApplicationView> {
     );
   }
 
-  Widget _proofPicker({
+  Widget _locationDropdown({
     required String label,
-    required XFile? file,
-    required VoidCallback onPressed,
+    required MarketLocationModel? value,
+    required List<MarketLocationModel> options,
+    required bool enabled,
+    required bool isRequired,
+    required String hint,
+    required ValueChanged<MarketLocationModel?> onChanged,
   }) {
-    return OutlinedButton.icon(
-      onPressed: _isSubmitting ? null : onPressed,
-      icon: Icon(file == null ? Icons.add_a_photo_outlined : Icons.check_circle),
-      label: Text(file == null ? 'Add $label' : '$label selected'),
+    return DropdownButtonFormField<MarketLocationModel>(
+      key: ValueKey('$label:${value?.code ?? 'none'}:${options.length}'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      hint: Text(hint),
+      items: options
+          .map(
+            (location) => DropdownMenuItem(
+              value: location,
+              child: Text(location.name),
+            ),
+          )
+          .toList(),
+      validator: isRequired && value == null ? (_) => 'Required' : null,
+      onChanged: enabled ? onChanged : null,
     );
   }
+
 }

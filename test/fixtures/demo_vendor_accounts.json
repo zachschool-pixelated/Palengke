@@ -1,0 +1,32 @@
+[
+  {
+    "email": "demofresh@vendor.com",
+    "stallName": "Demo Fresh Greens",
+    "section": "vegetables"
+  },
+  {
+    "email": "demodavaomeat@vendor.com",
+    "stallName": "Demo Davao Meat Counter",
+    "section": "meat"
+  },
+  {
+    "email": "demoagdao@vendor.com",
+    "stallName": "Demo Agdao Seafood",
+    "section": "seafood"
+  },
+  {
+    "email": "demotropical@vendor.com",
+    "stallName": "Demo Tropical Fruits",
+    "section": "fruits"
+  },
+  {
+    "email": "demorootsandherbs@vendor.com",
+    "stallName": "Demo Roots and Herbs",
+    "section": "vegetables"
+  },
+  {
+    "email": "demomarketpoultry@vendor.com",
+    "stallName": "Demo Market Poultry",
+    "section": "meat"
+  }
+]

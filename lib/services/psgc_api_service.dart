@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -12,59 +13,58 @@ class PsgcApiService {
 
   final http.Client _client;
 
-  Future<List<MarketLocationModel>> fetchCities({String? regionCode}) async {
-    final endpoint = regionCode == null
-        ? '${AppConstants.psgcBaseUrl}/cities-municipalities/'
-        : '${AppConstants.psgcBaseUrl}/regions/$regionCode/cities-municipalities/';
+  Future<List<MarketLocationModel>> fetchRegions() => _fetch('regions');
 
-    try {
-      final response = await _client
-          .get(Uri.parse(endpoint))
-          .timeout(const Duration(seconds: 6));
+  Future<List<MarketLocationModel>> fetchProvinces(String regionCode) =>
+      _fetch('regions/$regionCode/provinces');
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as List<dynamic>;
-        final locations = data
-            .map((e) => MarketLocationModel.fromJson(e as Map<String, dynamic>))
-            .toList()
-          ..sort((a, b) => a.name.compareTo(b.name));
-        return locations;
-      }
-    } catch (_) {
-      // Fallback below keeps the UI functional offline or in restricted networks.
+  Future<List<MarketLocationModel>> fetchCities({
+    String? regionCode,
+    String? provinceCode,
+  }) {
+    if (provinceCode != null) {
+      return _fetch('provinces/$provinceCode/cities-municipalities');
     }
-
-    return const [
-      MarketLocationModel(code: '112402000', name: 'City of Davao'),
-      MarketLocationModel(code: '112403000', name: 'City of Digos'),
-      MarketLocationModel(code: '112319000', name: 'City of Tagum'),
-    ];
+    return regionCode == null
+        ? _fetch('cities-municipalities')
+        : _fetch('regions/$regionCode/cities-municipalities');
   }
 
-  Future<List<MarketLocationModel>> fetchBarangays(String cityCode) async {
-    final endpoint =
-        '${AppConstants.psgcBaseUrl}/cities-municipalities/$cityCode/barangays/';
-    try {
-      final response = await _client
-          .get(Uri.parse(endpoint))
-          .timeout(const Duration(seconds: 6));
+  Future<List<MarketLocationModel>> fetchBarangays(String cityCode) =>
+      _fetch('cities-municipalities/$cityCode/barangays');
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as List<dynamic>;
-        final locations = data
-            .map((e) => MarketLocationModel.fromJson(e as Map<String, dynamic>))
-            .toList()
-          ..sort((a, b) => a.name.compareTo(b.name));
-        return locations;
-      }
-    } catch (_) {
-      // Fallback below for offline mode.
+  Future<List<MarketLocationModel>> _fetch(String path) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .get(Uri.parse('${AppConstants.psgcBaseUrl}/$path'))
+          .timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw StateError('PSGC Cloud timed out. Check your connection and retry.');
+    } on http.ClientException catch (error) {
+      throw StateError('Could not reach PSGC Cloud: ${error.message}');
     }
 
-    return const [
-      MarketLocationModel(code: '112402001', name: 'Poblacion District (Bankerohan)'),
-      MarketLocationModel(code: '112402002', name: 'Agdao Proper'),
-      MarketLocationModel(code: '112402003', name: 'Toril Poblacion'),
-    ];
+    if (response.statusCode != 200) {
+      throw StateError('PSGC Cloud returned HTTP ${response.statusCode}.');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['data'] is! List) {
+      throw const FormatException('PSGC Cloud returned an unexpected response.');
+    }
+    final data = decoded['data'] as List;
+    final locations = data
+        .map((item) {
+          if (item is! Map<String, dynamic>) {
+            throw const FormatException(
+              'PSGC Cloud returned an invalid location.',
+            );
+          }
+          return MarketLocationModel.fromJson(item);
+        })
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return locations;
   }
 }

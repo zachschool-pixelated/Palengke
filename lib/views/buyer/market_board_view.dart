@@ -177,7 +177,9 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                         ),
                       ),
                     ],
-                    onChanged: board.selectCity,
+                    onChanged: board.isLoadingLocations
+                        ? null
+                        : board.selectCity,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -198,12 +200,37 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                         ),
                       ),
                     ],
-                    onChanged: board.selectBarangay,
+                    onChanged: board.isLoadingLocations
+                        ? null
+                        : board.selectBarangay,
                   ),
                 ),
               ],
             ),
           ),
+          if (board.isLoadingLocations) const LinearProgressIndicator(),
+          if (board.locationError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      board.locationError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: board.isLoadingLocations
+                        ? null
+                        : board.retryLocationLoad,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 10),
           CategoryChipBar(
             selectedSection: board.selectedSection,

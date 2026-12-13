@@ -27,9 +27,7 @@ class MarketSectionBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: foreground.withValues(
-          alpha: theme.brightness == Brightness.dark ? 0.22 : 0.1,
-        ),
+        color: foreground.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(

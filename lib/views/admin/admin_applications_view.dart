@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -32,7 +30,6 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
     'rejected': 'Rejected',
   };
 
-  final Map<String, Future<Uint8List?>> _proofDownloads = {};
   String _query = '';
   String _status = 'all';
   String? _reviewingId;
@@ -66,12 +63,13 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
                   application.email,
                   application.phoneNumber,
                   application.marketName,
+                  application.region,
+                  application.province,
                   application.city,
                   application.barangay,
                   application.status.name,
                 ];
-                return matchesStatus &&
-                    adminSearchMatches(query, searchable);
+                return matchesStatus && adminSearchMatches(query, searchable);
               }).toList();
               if (filtered.isEmpty) {
                 return const Center(
@@ -92,8 +90,7 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
   }
 
   Widget _applicationCard(VendorApplicationModel application) {
-    final isPending =
-        application.status == VendorApplicationStatus.pending;
+    final isPending = application.status == VendorApplicationStatus.pending;
     final isReviewing = _reviewingId == application.id;
     return Card(
       child: Padding(
@@ -109,21 +106,13 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
             Text('${application.applicantName} • ${application.email}'),
             Text(application.phoneNumber),
             Text(
-              '${application.section.label} • ${application.marketName}, ${application.barangay}, ${application.city}',
+              '${application.section.label} • ${[application.marketName, application.barangay, application.city, if (application.province.isNotEmpty) application.province, if (application.region.isNotEmpty) application.region].join(', ')}',
             ),
             const SizedBox(height: 8),
             Text(application.businessDescription),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                _proofPreview('Applicant ID', application.idProofPath),
-                _proofPreview(
-                  'Stall authorization',
-                  application.stallProofPath,
-                ),
-              ],
+            Text(
+              'Before approving, verify the applicant’s government ID and stall/market authorization outside the app.',
             ),
             const SizedBox(height: 6),
             Text(
@@ -162,83 +151,55 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
     );
   }
 
-  Widget _proofPreview(String title, String path) {
-    final future = _proofDownloads.putIfAbsent(
-      path,
-      () => context.read<FirestoreAdminService>().downloadApplicationProof(
-        path,
-      ),
-    );
-    return SizedBox(
-      width: 140,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 110,
-            width: 140,
-            child: FutureBuilder<Uint8List?>(
-              future: future,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Icon(Icons.broken_image_outlined),
-                  );
-                }
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  );
-                }
-                final bytes = snapshot.data;
-                return bytes == null
-                    ? const Center(
-                        child: Icon(Icons.broken_image_outlined),
-                      )
-                    : Image.memory(
-                        bytes,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Center(
-                              child: Icon(Icons.broken_image_outlined),
-                            ),
-                      );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _review(
     VendorApplicationModel application, {
     required bool approve,
   }) async {
     final noteController = TextEditingController();
+    var documentsVerifiedManually = false;
     final note = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(approve ? 'Approve application' : 'Reject application'),
-        content: TextField(
-          controller: noteController,
-          maxLines: 3,
-          decoration: InputDecoration(
-            labelText: approve ? 'Admin note (optional)' : 'Reason for rejection',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(approve ? 'Approve application' : 'Reject application'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (approve)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: documentsVerifiedManually,
+                  onChanged: (value) => setDialogState(
+                    () => documentsVerifiedManually = value ?? false,
+                  ),
+                  title: const Text(
+                    'I verified the applicant’s ID and market authorization outside the app.',
+                  ),
+                ),
+              TextField(
+                controller: noteController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: approve
+                      ? 'Admin note (optional)'
+                      : 'Reason for rejection',
+                ),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: !approve || documentsVerifiedManually
+                  ? () => Navigator.pop(dialogContext, noteController.text)
+                  : null,
+              child: Text(approve ? 'Approve' : 'Reject'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, noteController.text),
-            child: Text(approve ? 'Approve' : 'Reject'),
-          ),
-        ],
       ),
     );
     noteController.dispose();
@@ -254,6 +215,7 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
         application,
         approve: approve,
         note: note,
+        documentsVerifiedManually: documentsVerifiedManually,
       );
       if (mounted) {
         widget.onChanged();
@@ -271,8 +233,7 @@ class _AdminApplicationsViewState extends State<AdminApplicationsView> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }

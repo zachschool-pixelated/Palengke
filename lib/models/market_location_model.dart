@@ -9,9 +9,14 @@ class MarketLocationModel {
   final String name;
 
   factory MarketLocationModel.fromJson(Map<String, dynamic> json) {
+    final code = (json['code'] ?? '').toString().trim();
+    final name = (json['name'] ?? '').toString().trim();
+    if (code.isEmpty || name.isEmpty) {
+      throw const FormatException('PSGC location is missing its code or name.');
+    }
     return MarketLocationModel(
-      code: (json['code'] ?? '').toString(),
-      name: (json['name'] ?? '').toString(),
+      code: code,
+      name: name,
     );
   }
 }

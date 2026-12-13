@@ -7,21 +7,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:palengkego/app.dart';
 import 'package:palengkego/controllers/order_controller.dart';
 import 'package:palengkego/controllers/stall_board_controller.dart';
+import 'package:palengkego/controllers/vendor_controller.dart';
 import 'package:palengkego/core/routes/app_routes.dart';
+import 'package:palengkego/core/theme/app_theme.dart';
 import 'package:palengkego/models/admin_audit_log_model.dart';
 import 'package:palengkego/models/market_location_model.dart';
 import 'package:palengkego/models/order_item_model.dart';
 import 'package:palengkego/models/order_model.dart';
 import 'package:palengkego/models/product_model.dart';
+import 'package:palengkego/models/vendor_application_model.dart';
 import 'package:palengkego/services/local_cache_service.dart';
 import 'package:palengkego/services/firestore_admin_service.dart';
 import 'package:palengkego/services/firebase_auth_service.dart';
 import 'package:palengkego/services/market_repository.dart';
 import 'package:palengkego/services/psgc_api_service.dart';
+import 'package:palengkego/services/stall_image_service.dart';
+import 'package:palengkego/views/admin/admin_dashboard_view.dart';
 import 'package:palengkego/views/buyer/market_board_view.dart';
 import 'package:palengkego/views/buyer/stall_detail_view.dart';
+import 'package:palengkego/views/vendor/vendor_inventory_view.dart';
 import 'package:palengkego/views/widgets/stall_card.dart';
 import 'package:palengkego/views/widgets/stall_image_view.dart';
+import 'package:palengkego/views/widgets/product_price_card.dart';
 import 'package:palengkego/models/stall_model.dart';
 import 'package:palengkego/views/admin/widgets/admin_search.dart';
 
@@ -49,6 +56,94 @@ void main() {
     expect(log.createdAt, createdAt);
     expect(log.targetName, 'Market User');
   });
+
+  test('vendor application preserves PSGC address selections', () {
+    final application = VendorApplicationModel(
+      id: 'vendor-1',
+      applicantId: 'vendor-1',
+      applicantName: 'Market Vendor',
+      email: 'vendor@example.com',
+      phoneNumber: '09123456789',
+      stallName: 'Fresh Produce',
+      section: MarketSection.vegetables,
+      marketName: 'Central Market',
+      region: 'Region XI (Davao Region)',
+      province: 'Davao del Sur',
+      city: 'City of Davao',
+      barangay: 'Agdao',
+      regionCode: '1100000000',
+      provinceCode: '1102400000',
+      cityCode: '1130700000',
+      barangayCode: '1130700002',
+      businessDescription: 'Fresh vegetables',
+      status: VendorApplicationStatus.pending,
+      submittedAt: DateTime(2026, 1, 1),
+    );
+
+    final restored = VendorApplicationModel.fromJson(
+      application.id,
+      application.toJson(),
+    );
+
+    expect(restored.region, application.region);
+    expect(restored.province, application.province);
+    expect(restored.regionCode, application.regionCode);
+    expect(restored.provinceCode, application.provinceCode);
+    expect(restored.cityCode, application.cityCode);
+    expect(restored.barangayCode, application.barangayCode);
+    expect(application.toJson().containsKey('idProofPath'), isFalse);
+    expect(application.toJson().containsKey('stallProofPath'), isFalse);
+
+    final oldJson = application.toJson()
+      ..removeWhere(
+        (key, _) => [
+          'region',
+          'province',
+          'regionCode',
+          'provinceCode',
+          'cityCode',
+          'barangayCode',
+        ].contains(key),
+      );
+    final oldApplication = VendorApplicationModel.fromJson(
+      application.id,
+      oldJson,
+    );
+    expect(oldApplication.region, isEmpty);
+    expect(oldApplication.province, isEmpty);
+    expect(oldApplication.cityCode, isEmpty);
+  });
+
+  test(
+    'vendor application cannot be approved without manual verification',
+    () async {
+      final application = VendorApplicationModel(
+        id: 'vendor-1',
+        applicantId: 'vendor-1',
+        applicantName: 'Market Vendor',
+        email: 'vendor@example.com',
+        phoneNumber: '09123456789',
+        stallName: 'Fresh Produce',
+        section: MarketSection.vegetables,
+        marketName: 'Central Market',
+        city: 'City of Davao',
+        barangay: 'Agdao',
+        businessDescription: 'Fresh vegetables',
+        status: VendorApplicationStatus.pending,
+        submittedAt: DateTime(2026, 1, 1),
+      );
+
+      await expectLater(
+        FirestoreAdminService().reviewApplication(
+          application,
+          approve: true,
+          note: '',
+          documentsVerifiedManually: false,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
 
   testWidgets('stalls without an image use their section sample image', (
     tester,
@@ -114,6 +209,69 @@ void main() {
 
     await tester.tap(find.text('View stall'));
     expect(tapped, isTrue);
+  });
+
+  testWidgets('product card button fits beside product details', (
+    tester,
+  ) async {
+    final product = ProductModel(
+      id: 'product-test',
+      stallId: 'stall-test',
+      name: 'Fresh tomatoes',
+      unitLabel: 'kg',
+      pricePerUnit: 85,
+      stockCount: 12,
+      updatedAt: DateTime(2026, 12, 14),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ListView(
+            children: [ProductPriceCard(product: product, onAddToCart: () {})],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('product card displays an uploaded product photo', (
+    tester,
+  ) async {
+    final product = ProductModel(
+      id: 'product-with-image',
+      stallId: 'stall-test',
+      name: 'Fresh tomatoes',
+      unitLabel: 'kg',
+      pricePerUnit: 85,
+      stockCount: 12,
+      updatedAt: DateTime(2026, 12, 14),
+      imageUrl: 'https://res.cloudinary.com/smbcus4l/image/upload/tomatoes.jpg',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ListView(
+            children: [ProductPriceCard(product: product, onAddToCart: () {})],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is NetworkImage,
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('closed stalls show status and block pre-orders', (tester) async {
@@ -182,6 +340,129 @@ void main() {
     expect(find.text('Loading...'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('PalengkeGo stays light when Android requests dark mode', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+    await tester.pumpWidget(
+      PalengkeGoApp(
+        authGateway: _FakeAuthGateway(),
+        marketRepository: InMemoryMarketRepository(),
+      ),
+    );
+    await tester.pump();
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.light);
+    expect(app.darkTheme, isNull);
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).first)).brightness,
+      Brightness.light,
+    );
+  });
+
+  testWidgets('vendor can see stall photo and inventory controls', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const stall = StallModel(
+      id: 'stall-1',
+      vendorId: 'vendor-1',
+      name: "Ate Maria's Fresh Gulay",
+      section: MarketSection.vegetables,
+      marketName: 'Bankerohan Public Market',
+      city: 'City of Davao',
+      barangay: 'Poblacion District (Bankerohan)',
+    );
+    final repository = InMemoryMarketRepository();
+    final authGateway = _FakeAuthGateway()..vendorStallId = stall.id;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          Provider<StallImageService>.value(
+            value: _FakeStallImageService(stall),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => VendorController(
+              repository: repository,
+              cacheService: LocalCacheService(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          themeMode: ThemeMode.light,
+          home: const VendorInventoryView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stall Photo'), findsOneWidget);
+    expect(find.text('Add photo'), findsOneWidget);
+    expect(find.text('Post Morning Item'), findsOneWidget);
+    expect(find.text('Product photo (optional)'), findsOneWidget);
+    expect(find.text('Add product photo'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Current Stall Inventory'), findsOneWidget);
+  });
+
+  testWidgets('admin can open every dashboard section', (tester) async {
+    final authGateway = _FakeAuthGateway()..destination = AuthDestination.admin;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          Provider<FirestoreAdminService>.value(
+            value: _FakeFirestoreAdminService(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          themeMode: ThemeMode.light,
+          home: const AdminDashboardView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Admin • Overview'), findsOneWidget);
+    for (final entry in {
+      'Pending applications': 'Applications',
+      'Active vendors': 'Users',
+      'Open stalls': 'Stalls',
+      'Orders today': 'Reports',
+    }.entries) {
+      await tester.tap(find.text(entry.key));
+      await tester.pumpAndSettle();
+      expect(find.text('Admin • ${entry.value}'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Overview'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final section in [
+      'Applications',
+      'Users',
+      'Stalls',
+      'Reports',
+      'Activity',
+    ]) {
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(section));
+      await tester.pumpAndSettle();
+      expect(find.text('Admin • $section'), findsOneWidget);
+    }
   });
 
   testWidgets('PalengkeGo opens the email and password login screen', (
@@ -386,6 +667,21 @@ void main() {
     expect(order.totalAmount, 175.0);
   });
 
+  test('ProductModel preserves an optional image URL in its JSON', () {
+    final product = ProductModel(
+      id: 'product-with-image',
+      stallId: 'stall-test',
+      name: 'Fresh tomatoes',
+      unitLabel: 'kg',
+      pricePerUnit: 85,
+      stockCount: 12,
+      updatedAt: DateTime(2026, 12, 14),
+      imageUrl: 'https://res.cloudinary.com/smbcus4l/image/upload/tomatoes.jpg',
+    );
+
+    expect(ProductModel.fromJson(product.toJson()).imageUrl, product.imageUrl);
+  });
+
   test('Order packed-item state round-trips separately from order lines', () {
     final product = ProductModel(
       id: 'p1',
@@ -489,13 +785,57 @@ Widget _marketBoardApp(_FakeAuthGateway authGateway) {
 
 class _FakePsgcApiService extends PsgcApiService {
   @override
-  Future<List<MarketLocationModel>> fetchCities({String? regionCode}) async =>
-      const [];
+  Future<List<MarketLocationModel>> fetchCities({
+    String? regionCode,
+    String? provinceCode,
+  }) async => const [];
+}
+
+class _FakeStallImageService extends StallImageService {
+  _FakeStallImageService(this.stall);
+
+  final StallModel stall;
+
+  @override
+  Future<StallModel> getOwnedStall(String stallId) async => stall;
+}
+
+class _FakeFirestoreAdminService extends FirestoreAdminService {
+  @override
+  Future<AdminOverviewSummary> getOverviewSummary() async =>
+      const AdminOverviewSummary(
+        pendingApplications: 0,
+        activeVendors: 0,
+        openStalls: 0,
+        ordersToday: 0,
+      );
+
+  @override
+  Future<List<VendorApplicationModel>> getApplications() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getUsers() async => [];
+
+  @override
+  Future<List<StallModel>> getStalls() async => [];
+
+  @override
+  Future<AdminReportSummary> getReportSummary() async =>
+      const AdminReportSummary(
+        orderCount: 0,
+        completedOrders: 0,
+        pendingOrders: 0,
+        completedSales: 0,
+      );
+
+  @override
+  Future<List<AdminAuditLogModel>> getAdminAuditLogs() async => [];
 }
 
 class _FakeAuthGateway implements AuthGateway {
   bool hasUser = false;
   AuthDestination destination = AuthDestination.buyer;
+  String? vendorStallId;
   String? lastSignedInEmail;
   String? lastPasswordResetEmail;
   int googleSignInCount = 0;
@@ -545,7 +885,7 @@ class _FakeAuthGateway implements AuthGateway {
   Future<bool> hasSignedInUser() async => hasUser;
 
   @override
-  Future<String?> getVendorStallId() async => null;
+  Future<String?> getVendorStallId() async => vendorStallId;
 
   @override
   Future<void> signOut() async {

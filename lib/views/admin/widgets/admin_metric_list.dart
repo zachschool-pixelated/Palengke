@@ -5,11 +5,13 @@ class AdminMetricItem {
     required this.label,
     required this.value,
     required this.icon,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final VoidCallback? onTap;
 }
 
 class AdminMetricList extends StatelessWidget {
@@ -42,6 +44,7 @@ class AdminMetricList extends StatelessWidget {
             children: [
               for (var index = 0; index < items.length; index++) ...[
                 ListTile(
+                  onTap: items[index].onTap,
                   leading: Container(
                     width: 40,
                     height: 40,
@@ -56,11 +59,23 @@ class AdminMetricList extends StatelessWidget {
                     ),
                   ),
                   title: Text(items[index].label),
-                  trailing: Text(
-                    items[index].value,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        items[index].value,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (items[index].onTap != null) ...[
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 if (index < items.length - 1)

@@ -14,9 +14,13 @@ class VendorApplicationModel {
     required this.marketName,
     required this.city,
     required this.barangay,
+    this.region = '',
+    this.province = '',
+    this.regionCode = '',
+    this.provinceCode = '',
+    this.cityCode = '',
+    this.barangayCode = '',
     required this.businessDescription,
-    required this.idProofPath,
-    required this.stallProofPath,
     required this.status,
     required this.submittedAt,
     this.reviewNote,
@@ -32,9 +36,13 @@ class VendorApplicationModel {
   final String marketName;
   final String city;
   final String barangay;
+  final String region;
+  final String province;
+  final String regionCode;
+  final String provinceCode;
+  final String cityCode;
+  final String barangayCode;
   final String businessDescription;
-  final String idProofPath;
-  final String stallProofPath;
   final VendorApplicationStatus status;
   final DateTime submittedAt;
   final String? reviewNote;
@@ -49,9 +57,13 @@ class VendorApplicationModel {
     'marketName': marketName,
     'city': city,
     'barangay': barangay,
+    'region': region,
+    'province': province,
+    'regionCode': regionCode,
+    'provinceCode': provinceCode,
+    'cityCode': cityCode,
+    'barangayCode': barangayCode,
     'businessDescription': businessDescription,
-    'idProofPath': idProofPath,
-    'stallProofPath': stallProofPath,
     'status': status.name,
     'submittedAt': submittedAt.toIso8601String(),
     if (reviewNote != null) 'reviewNote': reviewNote,
@@ -72,9 +84,13 @@ class VendorApplicationModel {
       marketName: json['marketName'] as String,
       city: json['city'] as String,
       barangay: json['barangay'] as String,
+      region: json['region'] as String? ?? '',
+      province: json['province'] as String? ?? '',
+      regionCode: json['regionCode'] as String? ?? '',
+      provinceCode: json['provinceCode'] as String? ?? '',
+      cityCode: json['cityCode'] as String? ?? '',
+      barangayCode: json['barangayCode'] as String? ?? '',
       businessDescription: json['businessDescription'] as String,
-      idProofPath: json['idProofPath'] as String,
-      stallProofPath: json['stallProofPath'] as String,
       status: VendorApplicationStatus.values.byName(json['status'] as String),
       submittedAt: DateTime.parse(json['submittedAt'] as String),
       reviewNote: json['reviewNote'] as String?,

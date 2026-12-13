@@ -15,3 +15,9 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Local Demo Vendor Fixture
+
+The vendor email-to-stall mapping is in
+`test/fixtures/demo_vendor_accounts.json`. It is local demo data only; it does
+not create Firebase Authentication users or Firestore vendor profiles.
