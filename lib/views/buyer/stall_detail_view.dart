@@ -206,9 +206,13 @@ class _StallDetailViewState extends State<StallDetailView> {
                 child: FilledButton.icon(
                   onPressed: () =>
                       Navigator.pushNamed(context, AppRoutes.cartCheckout),
-                  icon: const Icon(Icons.schedule),
+                  icon: Icon(
+                    orderCtrl.paymentMethod.isDelivery
+                        ? Icons.delivery_dining_outlined
+                        : Icons.schedule,
+                  ),
                   label: Text(
-                    'Schedule Pickup (${orderCtrl.totalItemCount} items • ₱${orderCtrl.totalAmount.toStringAsFixed(2)})',
+                    '${orderCtrl.paymentMethod.isDelivery ? 'Checkout Delivery' : 'Schedule Pickup'} (${orderCtrl.totalItemCount} items • ₱${orderCtrl.totalAmount.toStringAsFixed(2)})',
                   ),
                 ),
               ),

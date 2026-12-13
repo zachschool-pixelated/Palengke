@@ -6,6 +6,7 @@ import '../../controllers/vendor_controller.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/order_model.dart';
 import '../../services/firebase_auth_service.dart';
+import '../../services/notification_service.dart';
 import '../widgets/app_logo.dart';
 
 /// Core Feature 3: Vendor Packing Checklist and Order Management.
@@ -43,6 +44,14 @@ class _VendorPackingChecklistViewState
         return;
       }
       await vendorController.loadVendorWorkspace(stallId);
+      if (!mounted) return;
+      final userId = authGateway.currentUserId;
+      if (userId != null && userId.isNotEmpty) {
+        await OrderNotificationCoordinator.maybeOf(context)?.startForVendor(
+          userId: userId,
+          stallId: stallId,
+        );
+      }
       if (mounted) setState(() => _stallId = stallId);
     } on FirebaseException catch (error) {
       if (mounted) {
@@ -81,6 +90,8 @@ class _VendorPackingChecklistViewState
             icon: const Icon(Icons.logout),
             onPressed: () async {
               try {
+                await OrderNotificationCoordinator.maybeOf(context)?.stop();
+                if (!context.mounted) return;
                 await context.read<AuthGateway>().signOut();
                 if (context.mounted) {
                   Navigator.pushReplacementNamed(context, AppRoutes.login);
@@ -135,7 +146,10 @@ class _VendorPackingChecklistViewState
                                 );
                               },
                               onMarkReady: () {
-                                vendor.markOrderReadyForPickup(order.id);
+                                vendor.markOrderReady(order.id);
+                              },
+                              onMarkCompleted: () {
+                                vendor.markOrderCompleted(order.id);
                               },
                             );
                           },
@@ -152,15 +166,19 @@ class _OrderChecklistCard extends StatelessWidget {
     required this.order,
     required this.onToggleItem,
     required this.onMarkReady,
+    required this.onMarkCompleted,
   });
 
   final OrderModel order;
   final void Function(int itemIndex, bool checked) onToggleItem;
   final VoidCallback onMarkReady;
+  final VoidCallback onMarkCompleted;
 
   @override
   Widget build(BuildContext context) {
-    final isReady = order.status == OrderStatus.readyForPickup;
+    final isDispatched = order.isDispatchedOrCompleted;
+    final isCompleted = order.status == OrderStatus.completed;
+    final isCod = order.isCashOnDelivery;
     final packedCount = order.items.where((item) => item.isPacked).length;
     final theme = Theme.of(context);
     return Card(
@@ -183,11 +201,11 @@ class _OrderChecklistCard extends StatelessWidget {
                 ),
                 Chip(
                   label: Text(order.status.label),
-                  backgroundColor: isReady
+                  backgroundColor: isDispatched
                       ? theme.colorScheme.primaryContainer
                       : theme.colorScheme.secondaryContainer,
                   labelStyle: TextStyle(
-                    color: isReady
+                    color: isDispatched
                         ? theme.colorScheme.onPrimaryContainer
                         : theme.colorScheme.onSecondaryContainer,
                   ),
@@ -195,11 +213,20 @@ class _OrderChecklistCard extends StatelessWidget {
               ],
             ),
             Text(
-              'Pickup: ${order.pickupTimeLabel} • ${order.paymentMethod.label}',
+              isCod
+                  ? 'COD Delivery • ${order.deliveryAddress ?? 'Address not provided'}${order.buyerPhone.isNotEmpty ? ' • ${order.buyerPhone}' : ''}'
+                  : 'Pickup: ${order.pickupTimeLabel} • ${order.paymentMethod.label}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (isCod)
+              Text(
+                'Payment: ${order.paymentMethod.label}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             const SizedBox(height: 6),
             Text(
               'Packed $packedCount of ${order.items.length} items',
@@ -219,7 +246,7 @@ class _OrderChecklistCard extends StatelessWidget {
                   '${item.quantity} ${item.product.unitLabel} — ${item.product.name}',
                 ),
                 subtitle: Text('₱${item.lineTotal.toStringAsFixed(2)}'),
-                onChanged: isReady
+                onChanged: isDispatched
                     ? null
                     : (checked) => onToggleItem(idx, checked ?? false),
               );
@@ -228,17 +255,40 @@ class _OrderChecklistCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: (!isReady && order.allItemsPacked)
+                onPressed: (!isDispatched && order.allItemsPacked)
                     ? onMarkReady
                     : null,
-                icon: const Icon(Icons.notifications_active_outlined),
+                icon: Icon(
+                  isCod
+                      ? Icons.delivery_dining_outlined
+                      : Icons.notifications_active_outlined,
+                ),
                 label: Text(
-                  isReady
-                      ? 'Customer Notified for Pickup'
-                      : 'Mark Ready for Pickup',
+                  isCompleted
+                      ? 'Order Completed'
+                      : isDispatched
+                      ? (isCod
+                            ? 'Customer Notified (Out for Delivery)'
+                            : 'Customer Notified for Pickup')
+                      : (isCod
+                            ? 'Mark Out for Delivery'
+                            : 'Mark Ready for Pickup'),
                 ),
               ),
             ),
+            if (isDispatched && !isCompleted) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: onMarkCompleted,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: Text(
+                    isCod ? 'Mark as Delivered' : 'Mark as Picked Up',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

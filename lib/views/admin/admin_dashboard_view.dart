@@ -8,6 +8,7 @@ import '../../models/stall_model.dart';
 import '../../models/vendor_application_model.dart';
 import '../../services/firebase_auth_service.dart';
 import '../../services/firestore_admin_service.dart';
+import '../../services/notification_service.dart';
 import 'admin_activity_view.dart';
 import 'admin_applications_view.dart';
 import 'admin_overview_view.dart';
@@ -192,6 +193,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
 
   Future<void> _signOut() async {
     try {
+      await OrderNotificationCoordinator.maybeOf(context)?.stop();
+      if (!mounted) return;
       await context.read<AuthGateway>().signOut();
       if (mounted) {
         Navigator.pushNamedAndRemoveUntil(

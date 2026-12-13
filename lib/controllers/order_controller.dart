@@ -92,8 +92,20 @@ class OrderController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<OrderModel?> submitPreOrder(UserModel buyer) async {
+  Future<OrderModel?> submitPreOrder(
+    UserModel buyer, {
+    String? deliveryAddress,
+    String? deliveryPhone,
+  }) async {
     if (_cartItems.isEmpty || _activeStall == null) return null;
+    final trimmedAddress = deliveryAddress?.trim() ?? '';
+    final trimmedPhone = deliveryPhone?.trim() ?? '';
+    if (_paymentMethod.isDelivery &&
+        (trimmedAddress.isEmpty || trimmedPhone.isEmpty)) {
+      throw ArgumentError(
+        'Enter a delivery address and contact phone number.',
+      );
+    }
 
     _isSubmitting = true;
     notifyListeners();
@@ -102,17 +114,23 @@ class OrderController extends ChangeNotifier {
         id: 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
         buyerId: buyer.id,
         buyerName: buyer.name,
-        buyerPhone: buyer.phoneNumber,
+        buyerPhone: _paymentMethod.isDelivery
+            ? trimmedPhone
+            : buyer.phoneNumber,
         stallId: _activeStall!.id,
         stallName: _activeStall!.name,
         items: List<OrderItemModel>.from(_cartItems),
-        pickupTimeLabel: _selectedPickupTime,
+        pickupTimeLabel: _paymentMethod.isDelivery ? '' : _selectedPickupTime,
         paymentMethod: _paymentMethod,
+        deliveryAddress: _paymentMethod.isDelivery ? trimmedAddress : null,
         createdAt: DateTime.now(),
       );
 
       await _repository.placeOrder(order);
       await _cacheService.saveLastPickupStub(order);
+      final known = await _cacheService.loadKnownOrderStatuses(buyer.id);
+      known[order.id] = order.status.name;
+      await _cacheService.saveKnownOrderStatuses(buyer.id, known);
 
       _lastConfirmedOrder = order;
       _cartItems.clear();
@@ -122,6 +140,19 @@ class OrderController extends ChangeNotifier {
       _isSubmitting = false;
       notifyListeners();
     }
+  }
+
+  Stream<OrderModel?> watchOrder(String orderId) =>
+      _repository.watchOrder(orderId);
+
+  Future<void> syncLastConfirmedOrder(OrderModel updated) async {
+    if (_lastConfirmedOrder?.id == updated.id &&
+        _lastConfirmedOrder?.status == updated.status) {
+      return;
+    }
+    _lastConfirmedOrder = updated;
+    await _cacheService.saveLastPickupStub(updated);
+    notifyListeners();
   }
 
   Future<void> loadLastPickupStub() async {

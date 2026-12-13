@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -21,6 +23,8 @@ class VendorController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isUsingCachedOrders = false;
   String? _loadError;
+  StreamSubscription<List<OrderModel>>? _ordersSubscription;
+  String? _watchedStallId;
 
   List<ProductModel> get inventory => _inventory;
   List<OrderModel> get incomingOrders => _incomingOrders;
@@ -38,6 +42,7 @@ class VendorController extends ChangeNotifier {
       _incomingOrders = remoteOrders;
       _isUsingCachedOrders = false;
       await _cacheService.cacheOrders(remoteOrders);
+      _subscribeToOrders(stallId);
     } on FirebaseException catch (error) {
       _loadError = error.message ?? 'Could not load vendor data from Firebase.';
       _incomingOrders = await _cacheService.loadCachedOrders();
@@ -46,6 +51,36 @@ class VendorController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void _subscribeToOrders(String stallId) {
+    if (_watchedStallId == stallId && _ordersSubscription != null) return;
+    _ordersSubscription?.cancel();
+    _watchedStallId = stallId;
+    _ordersSubscription = _repository.watchOrdersForStall(stallId).listen(
+      (orders) {
+        _incomingOrders = orders;
+        _isUsingCachedOrders = false;
+        _loadError = null;
+        unawaited(_cacheService.cacheOrders(orders));
+        notifyListeners();
+      },
+      onError: (Object error) async {
+        if (error is FirebaseException) {
+          _loadError =
+              error.message ?? 'Could not sync live orders from Firebase.';
+          _incomingOrders = await _cacheService.loadCachedOrders();
+          _isUsingCachedOrders = true;
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _ordersSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> saveProduct({
@@ -82,6 +117,8 @@ class VendorController extends ChangeNotifier {
     if (orderIdx < 0) return;
 
     final order = _incomingOrders[orderIdx];
+    if (order.isDispatchedOrCompleted) return;
+
     final updatedItems = List.of(order.items);
     updatedItems[itemIndex] =
         updatedItems[itemIndex].copyWith(isPacked: isPacked);
@@ -92,21 +129,33 @@ class VendorController extends ChangeNotifier {
     );
 
     _incomingOrders[orderIdx] = updatedOrder;
+    notifyListeners();
     await _repository.updateOrder(updatedOrder);
     await _cacheService.cacheOrders(_incomingOrders);
-    notifyListeners();
   }
 
-  Future<void> markOrderReadyForPickup(String orderId) async {
+  Future<void> markOrderReady(String orderId) async {
+    final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
+    if (orderIdx < 0) return;
+
+    final order = _incomingOrders[orderIdx];
+    final updatedOrder = order.copyWith(status: order.readyStatus);
+    _incomingOrders[orderIdx] = updatedOrder;
+    notifyListeners();
+    await _repository.updateOrder(updatedOrder);
+    await _cacheService.cacheOrders(_incomingOrders);
+  }
+
+  Future<void> markOrderCompleted(String orderId) async {
     final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
     if (orderIdx < 0) return;
 
     final updatedOrder = _incomingOrders[orderIdx].copyWith(
-      status: OrderStatus.readyForPickup,
+      status: OrderStatus.completed,
     );
     _incomingOrders[orderIdx] = updatedOrder;
+    notifyListeners();
     await _repository.updateOrder(updatedOrder);
     await _cacheService.cacheOrders(_incomingOrders);
-    notifyListeners();
   }
 }

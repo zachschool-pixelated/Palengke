@@ -10,6 +10,8 @@ import '../models/order_model.dart';
 class LocalCacheService {
   static const String _ordersKey = 'palengkego_cached_orders_v1';
   static const String _lastPickupStubKey = 'palengkego_last_pickup_stub_v1';
+  static const String _knownOrderStatusesPrefix =
+      'palengkego_known_order_statuses_v1_';
 
   Future<void> cacheOrders(List<OrderModel> orders) async {
     final prefs = await SharedPreferences.getInstance();
@@ -38,5 +40,24 @@ class LocalCacheService {
     final raw = prefs.getString(_lastPickupStubKey);
     if (raw == null || raw.isEmpty) return null;
     return OrderModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  Future<void> saveKnownOrderStatuses(
+    String userId,
+    Map<String, String> statuses,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$_knownOrderStatusesPrefix$userId',
+      jsonEncode(statuses),
+    );
+  }
+
+  Future<Map<String, String>> loadKnownOrderStatuses(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_knownOrderStatusesPrefix$userId');
+    if (raw == null || raw.isEmpty) return {};
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    return decoded.map((key, value) => MapEntry(key, value.toString()));
   }
 }

@@ -9,6 +9,7 @@ import '../../core/routes/app_routes.dart';
 import '../../models/product_model.dart';
 import '../../models/stall_model.dart';
 import '../../services/firebase_auth_service.dart';
+import '../../services/notification_service.dart';
 import '../../services/stall_image_service.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/stall_image_view.dart';
@@ -58,6 +59,14 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
       }
       final stall = await stallImageService.getOwnedStall(stallId);
       await vendorController.loadVendorWorkspace(stallId);
+      if (!mounted) return;
+      final userId = authGateway.currentUserId;
+      if (userId != null && userId.isNotEmpty) {
+        await OrderNotificationCoordinator.maybeOf(context)?.startForVendor(
+          userId: userId,
+          stallId: stallId,
+        );
+      }
       if (mounted) {
         setState(() {
           _stallId = stallId;
@@ -292,6 +301,8 @@ class _VendorInventoryViewState extends State<VendorInventoryView> {
 
   Future<void> _signOut() async {
     try {
+      await OrderNotificationCoordinator.maybeOf(context)?.stop();
+      if (!mounted) return;
       final authGateway = context.read<AuthGateway>();
       await authGateway.signOut();
       if (mounted) {

@@ -27,6 +27,8 @@ abstract interface class AuthGateway {
 
   Future<bool> hasSignedInUser();
 
+  String? get currentUserId;
+
   Future<String?> getVendorStallId();
 
   Future<void> signOut();
@@ -169,6 +171,9 @@ class FirebaseAuthService implements AuthGateway {
 
   @override
   Future<bool> hasSignedInUser() async => _auth.currentUser != null;
+
+  @override
+  String? get currentUserId => _auth.currentUser?.uid;
 
   @override
   Future<String?> getVendorStallId() async {

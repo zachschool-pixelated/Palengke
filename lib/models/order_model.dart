@@ -3,23 +3,27 @@ import 'order_item_model.dart';
 
 enum PaymentMethod {
   mobileWallet('Mobile Wallet (GCash / Maya)'),
-  cashOnPickup('Cash on Pickup');
+  cashOnPickup('Cash on Pickup'),
+  cashOnDelivery('Cash on Delivery (COD)');
 
   const PaymentMethod(this.label);
   final String label;
+
+  bool get isDelivery => this == PaymentMethod.cashOnDelivery;
 }
 
 enum OrderStatus {
   pending('Pending'),
   packing('Packing'),
   readyForPickup('Ready for Pickup'),
+  outForDelivery('Out for Delivery'),
   completed('Completed');
 
   const OrderStatus(this.label);
   final String label;
 }
 
-/// Customer pre-order record shared across buyer checkout and vendor checklist.
+/// Customer order record shared across buyer checkout and vendor checklist.
 class OrderModel {
   const OrderModel({
     required this.id,
@@ -31,6 +35,7 @@ class OrderModel {
     required this.items,
     required this.pickupTimeLabel,
     required this.paymentMethod,
+    this.deliveryAddress,
     this.serviceFee = AppConstants.serviceFeePhp,
     this.status = OrderStatus.pending,
     required this.createdAt,
@@ -45,9 +50,20 @@ class OrderModel {
   final List<OrderItemModel> items;
   final String pickupTimeLabel;
   final PaymentMethod paymentMethod;
+  final String? deliveryAddress;
   final double serviceFee;
   final OrderStatus status;
   final DateTime createdAt;
+
+  bool get isCashOnDelivery => paymentMethod.isDelivery;
+
+  OrderStatus get readyStatus =>
+      isCashOnDelivery ? OrderStatus.outForDelivery : OrderStatus.readyForPickup;
+
+  bool get isDispatchedOrCompleted =>
+      status == OrderStatus.readyForPickup ||
+      status == OrderStatus.outForDelivery ||
+      status == OrderStatus.completed;
 
   double get subtotal =>
       items.fold(0.0, (sum, item) => sum + item.lineTotal);
@@ -71,6 +87,7 @@ class OrderModel {
       items: items ?? this.items,
       pickupTimeLabel: pickupTimeLabel,
       paymentMethod: paymentMethod,
+      deliveryAddress: deliveryAddress,
       serviceFee: serviceFee,
       status: status ?? this.status,
       createdAt: createdAt,
@@ -95,6 +112,8 @@ class OrderModel {
         },
         'pickupTimeLabel': pickupTimeLabel,
         'paymentMethod': paymentMethod.name,
+        if (deliveryAddress != null && deliveryAddress!.isNotEmpty)
+          'deliveryAddress': deliveryAddress,
         'serviceFee': serviceFee,
         'status': status.name,
         'createdAt': createdAt.toIso8601String(),
@@ -112,20 +131,22 @@ class OrderModel {
           ),
         )
         .toList();
+    final paymentName = json['paymentMethod'] as String?;
+    final statusName = json['status'] as String?;
     return OrderModel(
       id: json['id'] as String,
       buyerId: json['buyerId'] as String,
       buyerName: json['buyerName'] as String,
-      buyerPhone: json['buyerPhone'] as String,
+      buyerPhone: json['buyerPhone'] as String? ?? '',
       stallId: json['stallId'] as String,
       stallName: json['stallName'] as String,
       items: items,
-      pickupTimeLabel: json['pickupTimeLabel'] as String,
-      paymentMethod: PaymentMethod.values.byName(
-        json['paymentMethod'] as String,
-      ),
+      pickupTimeLabel: json['pickupTimeLabel'] as String? ?? '',
+      paymentMethod: PaymentMethod.values.asNameMap()[paymentName] ??
+          PaymentMethod.cashOnPickup,
+      deliveryAddress: json['deliveryAddress'] as String?,
       serviceFee: (json['serviceFee'] as num).toDouble(),
-      status: OrderStatus.values.byName(json['status'] as String),
+      status: OrderStatus.values.asNameMap()[statusName] ?? OrderStatus.pending,
       createdAt: DateTime.parse(json['createdAt'] as String),
     );
   }

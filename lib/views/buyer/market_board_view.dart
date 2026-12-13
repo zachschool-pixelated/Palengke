@@ -7,6 +7,7 @@ import '../../controllers/stall_board_controller.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/market_location_model.dart';
 import '../../services/firebase_auth_service.dart';
+import '../../services/notification_service.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/category_chip_bar.dart';
 import '../widgets/stall_card.dart';
@@ -26,10 +27,15 @@ class _MarketBoardViewState extends State<MarketBoardView> {
   @override
   void initState() {
     super.initState();
-    _authDestination = context.read<AuthGateway>().getDestination();
+    final authGateway = context.read<AuthGateway>();
+    _authDestination = authGateway.getDestination();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<StallBoardController>().initializeBoard();
       context.read<OrderController>().loadLastPickupStub();
+      final userId = authGateway.currentUserId;
+      if (userId != null && userId.isNotEmpty) {
+        OrderNotificationCoordinator.maybeOf(context)?.startForBuyer(userId);
+      }
     });
   }
 
@@ -45,7 +51,9 @@ class _MarketBoardViewState extends State<MarketBoardView> {
         actions: [
           if (orderCtrl.lastConfirmedOrder != null)
             IconButton(
-              tooltip: 'Latest Pickup Stub',
+              tooltip: orderCtrl.lastConfirmedOrder!.isCashOnDelivery
+                  ? 'Latest Delivery Stub'
+                  : 'Latest Pickup Stub',
               icon: const Icon(Icons.receipt_long),
               onPressed: () {
                 Navigator.pushNamed(
@@ -103,6 +111,8 @@ class _MarketBoardViewState extends State<MarketBoardView> {
             icon: const Icon(Icons.logout),
             onPressed: () async {
               try {
+                await OrderNotificationCoordinator.maybeOf(context)?.stop();
+                if (!context.mounted) return;
                 await context.read<AuthGateway>().signOut();
                 if (context.mounted) {
                   Navigator.pushReplacementNamed(context, AppRoutes.login);

@@ -106,9 +106,43 @@ class FirestoreMarketRepository implements MarketRepository {
         .collection('orders')
         .where('stallId', isEqualTo: stallId)
         .get();
-    return snapshot.docs
+    return _parseAndSortOrders(snapshot.docs);
+  }
+
+  @override
+  Stream<List<OrderModel>> watchOrdersForStall(String stallId) {
+    return _db
+        .collection('orders')
+        .where('stallId', isEqualTo: stallId)
+        .snapshots()
+        .map((snapshot) => _parseAndSortOrders(snapshot.docs));
+  }
+
+  @override
+  Stream<List<OrderModel>> watchOrdersForBuyer(String buyerId) {
+    return _db
+        .collection('orders')
+        .where('buyerId', isEqualTo: buyerId)
+        .snapshots()
+        .map((snapshot) => _parseAndSortOrders(snapshot.docs));
+  }
+
+  @override
+  Stream<OrderModel?> watchOrder(String orderId) {
+    return _db.collection('orders').doc(orderId).snapshots().map((snapshot) {
+      if (!snapshot.exists || snapshot.data() == null) return null;
+      return OrderModel.fromJson({...snapshot.data()!, 'id': snapshot.id});
+    });
+  }
+
+  List<OrderModel> _parseAndSortOrders(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final orders = docs
         .map((doc) => OrderModel.fromJson({...doc.data(), 'id': doc.id}))
         .toList();
+    orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return orders;
   }
 
   @override

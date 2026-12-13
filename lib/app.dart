@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ import 'services/firestore_admin_service.dart';
 import 'services/firestore_market_repository.dart';
 import 'services/local_cache_service.dart';
 import 'services/market_repository.dart';
+import 'services/notification_service.dart';
 import 'services/psgc_api_service.dart';
 import 'services/stall_image_service.dart';
 
@@ -23,10 +25,14 @@ class PalengkeGoApp extends StatelessWidget {
     super.key,
     this.authGateway,
     this.marketRepository,
+    this.notificationDisplay,
+    this.pushTokenGateway,
   });
 
   final AuthGateway? authGateway;
   final MarketRepository? marketRepository;
+  final NotificationDisplay? notificationDisplay;
+  final PushTokenGateway? pushTokenGateway;
 
   @override
   Widget build(BuildContext context) {
@@ -37,10 +43,36 @@ class PalengkeGoApp extends StatelessWidget {
         marketRepository ?? FirestoreMarketRepository();
     final PsgcApiService psgcApiService = PsgcApiService();
     final LocalCacheService localCacheService = LocalCacheService();
+    final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+        GlobalKey<ScaffoldMessengerState>();
+    final OrderController orderController = OrderController(
+      repository: repository,
+      cacheService: localCacheService,
+    );
+    final bool hasFirebase = Firebase.apps.isNotEmpty;
+    final OrderNotificationCoordinator notificationCoordinator =
+        OrderNotificationCoordinator(
+          repository: repository,
+          cacheService: localCacheService,
+          display:
+              notificationDisplay ??
+              (hasFirebase
+                  ? LocalNotificationDisplay()
+                  : NoopNotificationDisplay()),
+          pushTokenGateway:
+              pushTokenGateway ??
+              (hasFirebase ? FirebasePushTokenGateway() : null),
+          scaffoldMessengerKey: scaffoldMessengerKey,
+          onBuyerOrderUpdated: orderController.syncLastConfirmedOrder,
+        );
 
     return MultiProvider(
       providers: [
         Provider<AuthGateway>.value(value: firebaseAuthGateway),
+        Provider<OrderNotificationCoordinator>(
+          create: (_) => notificationCoordinator,
+          dispose: (_, coordinator) => coordinator.stop(),
+        ),
         Provider<FirestoreAdminService>(
           create: (_) => FirestoreAdminService(),
         ),
@@ -57,12 +89,7 @@ class PalengkeGoApp extends StatelessWidget {
             psgcApiService: psgcApiService,
           ),
         ),
-        ChangeNotifierProvider(
-          create: (_) => OrderController(
-            repository: repository,
-            cacheService: localCacheService,
-          ),
-        ),
+        ChangeNotifierProvider.value(value: orderController),
         ChangeNotifierProvider(
           create: (_) => VendorController(
             repository: repository,
@@ -73,6 +100,7 @@ class PalengkeGoApp extends StatelessWidget {
       child: MaterialApp(
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: scaffoldMessengerKey,
         theme: AppTheme.light(),
         themeMode: ThemeMode.light,
         initialRoute: AppRoutes.splash,

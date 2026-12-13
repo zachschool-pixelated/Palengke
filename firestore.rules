@@ -40,7 +40,13 @@ service cloud.firestore {
         || (activeAccount()
           && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['displayName', 'email', 'lastSignInAt']));
+            .hasOnly([
+              'displayName',
+              'email',
+              'lastSignInAt',
+              'fcmToken',
+              'fcmTokenUpdatedAt',
+            ]));
       allow delete: if admin();
     }
 

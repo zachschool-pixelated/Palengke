@@ -14,6 +14,9 @@ abstract class MarketRepository {
   Future<void> upsertProduct(ProductModel product);
   Future<void> placeOrder(OrderModel order);
   Future<List<OrderModel>> getOrdersForStall(String stallId);
+  Stream<List<OrderModel>> watchOrdersForStall(String stallId);
+  Stream<List<OrderModel>> watchOrdersForBuyer(String buyerId);
+  Stream<OrderModel?> watchOrder(String orderId);
   Future<void> updateOrder(OrderModel updatedOrder);
 }
 
@@ -26,6 +29,9 @@ class InMemoryMarketRepository implements MarketRepository {
   final List<StallModel> _stalls = [];
   final List<ProductModel> _products = [];
   final List<OrderModel> _orders = [];
+  final Map<String, StreamController<OrderModel?>> _orderWatchers = {};
+  final Map<String, StreamController<List<OrderModel>>> _stallOrderWatchers = {};
+  final Map<String, StreamController<List<OrderModel>>> _buyerOrderWatchers = {};
 
   void _seedInitialData() {
     _stalls.addAll(const [
@@ -197,6 +203,7 @@ class InMemoryMarketRepository implements MarketRepository {
       throw StateError('This stall is closed and cannot accept orders.');
     }
     _orders.insert(0, order);
+    _notifyOrderWatchers(order);
 
     // Deduct stock counts upon pre-order confirmation.
     for (final item in order.items) {
@@ -218,10 +225,79 @@ class InMemoryMarketRepository implements MarketRepository {
   }
 
   @override
+  Stream<List<OrderModel>> watchOrdersForStall(String stallId) {
+    return _watchOrderList(
+      key: stallId,
+      watchers: _stallOrderWatchers,
+      snapshot: () => _orders.where((o) => o.stallId == stallId).toList(),
+    );
+  }
+
+  @override
+  Stream<List<OrderModel>> watchOrdersForBuyer(String buyerId) {
+    return _watchOrderList(
+      key: buyerId,
+      watchers: _buyerOrderWatchers,
+      snapshot: () => _orders.where((o) => o.buyerId == buyerId).toList(),
+    );
+  }
+
+  @override
+  Stream<OrderModel?> watchOrder(String orderId) {
+    return Stream<OrderModel?>.multi((controller) {
+      OrderModel? currentOrder;
+      for (final order in _orders) {
+        if (order.id == orderId) {
+          currentOrder = order;
+          break;
+        }
+      }
+      controller.add(currentOrder);
+      final subscription = _orderWatchers
+          .putIfAbsent(
+            orderId,
+            () => StreamController<OrderModel?>.broadcast(),
+          )
+          .stream
+          .listen(controller.add, onError: controller.addError);
+      controller.onCancel = subscription.cancel;
+    });
+  }
+
+  @override
   Future<void> updateOrder(OrderModel updatedOrder) async {
     final idx = _orders.indexWhere((o) => o.id == updatedOrder.id);
     if (idx >= 0) {
       _orders[idx] = updatedOrder;
+      _notifyOrderWatchers(updatedOrder);
     }
+  }
+
+  Stream<List<OrderModel>> _watchOrderList({
+    required String key,
+    required Map<String, StreamController<List<OrderModel>>> watchers,
+    required List<OrderModel> Function() snapshot,
+  }) {
+    return Stream<List<OrderModel>>.multi((controller) {
+      controller.add(snapshot());
+      final subscription = watchers
+          .putIfAbsent(
+            key,
+            () => StreamController<List<OrderModel>>.broadcast(),
+          )
+          .stream
+          .listen(controller.add, onError: controller.addError);
+      controller.onCancel = subscription.cancel;
+    });
+  }
+
+  void _notifyOrderWatchers(OrderModel order) {
+    _orderWatchers[order.id]?.add(order);
+    _stallOrderWatchers[order.stallId]?.add(
+      _orders.where((o) => o.stallId == order.stallId).toList(),
+    );
+    _buyerOrderWatchers[order.buyerId]?.add(
+      _orders.where((o) => o.buyerId == order.buyerId).toList(),
+    );
   }
 }

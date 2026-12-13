@@ -15,17 +15,22 @@ import 'package:palengkego/models/market_location_model.dart';
 import 'package:palengkego/models/order_item_model.dart';
 import 'package:palengkego/models/order_model.dart';
 import 'package:palengkego/models/product_model.dart';
+import 'package:palengkego/models/user_model.dart';
 import 'package:palengkego/models/vendor_application_model.dart';
 import 'package:palengkego/services/local_cache_service.dart';
 import 'package:palengkego/services/firestore_admin_service.dart';
 import 'package:palengkego/services/firebase_auth_service.dart';
 import 'package:palengkego/services/market_repository.dart';
+import 'package:palengkego/services/notification_service.dart';
 import 'package:palengkego/services/psgc_api_service.dart';
 import 'package:palengkego/services/stall_image_service.dart';
 import 'package:palengkego/views/admin/admin_dashboard_view.dart';
+import 'package:palengkego/views/buyer/cart_checkout_view.dart';
 import 'package:palengkego/views/buyer/market_board_view.dart';
+import 'package:palengkego/views/buyer/order_confirmation_view.dart';
 import 'package:palengkego/views/buyer/stall_detail_view.dart';
 import 'package:palengkego/views/vendor/vendor_inventory_view.dart';
+import 'package:palengkego/views/vendor/vendor_packing_checklist_view.dart';
 import 'package:palengkego/views/widgets/stall_card.dart';
 import 'package:palengkego/views/widgets/stall_image_view.dart';
 import 'package:palengkego/views/widgets/product_price_card.dart';
@@ -757,6 +762,296 @@ void main() {
     expect(summary.pendingOrders, 1);
     expect(summary.completedSales, 175);
   });
+
+  test('COD orders validate delivery details and transition to Out for Delivery', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final cacheService = LocalCacheService();
+    final stalls = await repository.getStalls();
+    final stall = stalls.first;
+    final products = await repository.getProductsForStall(stall.id);
+
+    final orderCtrl = OrderController(
+      repository: repository,
+      cacheService: cacheService,
+    );
+    orderCtrl.addToCart(stall, products.first);
+    orderCtrl.setPaymentMethod(PaymentMethod.cashOnDelivery);
+
+    const buyer = UserModel(
+      id: 'buyer-cod-1',
+      name: 'Juan Buyer',
+      phoneNumber: '',
+      role: UserRole.buyer,
+    );
+
+    await expectLater(
+      orderCtrl.submitPreOrder(
+        buyer,
+        deliveryAddress: '',
+        deliveryPhone: '',
+      ),
+      throwsArgumentError,
+    );
+
+    final submitted = await orderCtrl.submitPreOrder(
+      buyer,
+      deliveryAddress: '123 Bolton St, Davao City',
+      deliveryPhone: '09171234567',
+    );
+    expect(submitted, isNotNull);
+    expect(submitted!.isCashOnDelivery, isTrue);
+    expect(submitted.deliveryAddress, '123 Bolton St, Davao City');
+    expect(submitted.buyerPhone, '09171234567');
+    expect(submitted.readyStatus, OrderStatus.outForDelivery);
+
+    final restored = OrderModel.fromJson(submitted.toJson());
+    expect(restored.paymentMethod, PaymentMethod.cashOnDelivery);
+    expect(restored.deliveryAddress, '123 Bolton St, Davao City');
+
+    final vendorCtrl = VendorController(
+      repository: repository,
+      cacheService: cacheService,
+    );
+    addTearDown(vendorCtrl.dispose);
+    await vendorCtrl.loadVendorWorkspace(stall.id);
+    await vendorCtrl.toggleOrderItemPacked(
+      orderId: submitted.id,
+      itemIndex: 0,
+      isPacked: true,
+    );
+    await vendorCtrl.markOrderReady(submitted.id);
+
+    final updated = vendorCtrl.incomingOrders.firstWhere(
+      (o) => o.id == submitted.id,
+    );
+    expect(updated.status, OrderStatus.outForDelivery);
+  });
+
+  testWidgets('Vendor checklist shows Out for Delivery for COD orders', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final stalls = await repository.getStalls();
+    final stall = stalls.first;
+    final products = await repository.getProductsForStall(stall.id);
+    final codOrder = OrderModel(
+      id: 'ORD-COD-1',
+      buyerId: 'buyer-1',
+      buyerName: 'Maria COD',
+      buyerPhone: '09181112222',
+      stallId: stall.id,
+      stallName: stall.name,
+      items: [OrderItemModel(product: products.first, quantity: 1)],
+      pickupTimeLabel: '',
+      paymentMethod: PaymentMethod.cashOnDelivery,
+      deliveryAddress: '456 San Pedro St, Davao',
+      createdAt: DateTime(2026, 12, 14),
+    );
+    await repository.placeOrder(codOrder);
+
+    final authGateway = _FakeAuthGateway()
+      ..destination = AuthDestination.vendor
+      ..vendorStallId = stall.id;
+    final vendorController = VendorController(
+      repository: repository,
+      cacheService: LocalCacheService(),
+    );
+    addTearDown(vendorController.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          ChangeNotifierProvider.value(value: vendorController),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const VendorPackingChecklistView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('456 San Pedro St, Davao'), findsOneWidget);
+    expect(find.text('Mark Out for Delivery'), findsOneWidget);
+
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark Out for Delivery'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Out for Delivery'), findsOneWidget);
+    expect(find.text('Customer Notified (Out for Delivery)'), findsOneWidget);
+    expect(find.text('Mark as Delivered'), findsOneWidget);
+  });
+
+  testWidgets('Buyer COD checkout collects address and updates live stub', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final cacheService = LocalCacheService();
+    final stalls = await repository.getStalls();
+    final stall = stalls.first;
+    final products = await repository.getProductsForStall(stall.id);
+    final orderCtrl = OrderController(
+      repository: repository,
+      cacheService: cacheService,
+    );
+    orderCtrl.addToCart(stall, products.first);
+
+    const buyer = UserModel(
+      id: 'buyer-ui-1',
+      name: 'Juan Buyer',
+      phoneNumber: '09170001111',
+      role: UserRole.buyer,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [ChangeNotifierProvider.value(value: orderCtrl)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          onGenerateRoute: (settings) {
+            if (settings.name == AppRoutes.orderConfirmation) {
+              return MaterialPageRoute(
+                builder: (_) => OrderConfirmationView(
+                  order: settings.arguments as OrderModel,
+                ),
+              );
+            }
+            return null;
+          },
+          home: const CartCheckoutView(buyerOverride: buyer),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select Morning Pickup Time'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Cash on Delivery (COD)'));
+    await tester.tap(find.text('Cash on Delivery (COD)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select Morning Pickup Time'), findsNothing);
+    expect(find.text('Delivery Details'), findsOneWidget);
+    expect(find.text('Confirm COD Order'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Delivery Address'),
+      '789 Matina Crossing, Davao',
+    );
+    await tester.ensureVisible(find.text('Confirm COD Order'));
+    await tester.tap(find.text('Confirm COD Order'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('COD Order Placed!'), findsOneWidget);
+    expect(
+      find.text('Delivery Address: 789 Matina Crossing, Davao'),
+      findsOneWidget,
+    );
+
+    final placedOrder = orderCtrl.lastConfirmedOrder!;
+    await repository.updateOrder(
+      placedOrder.copyWith(status: OrderStatus.outForDelivery),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Out for Delivery!'), findsOneWidget);
+    expect(find.text('Out for Delivery'), findsOneWidget);
+  });
+
+  test('Notification coordinator notifies buyer on COD and vendor on new orders', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final cacheService = LocalCacheService();
+    final stalls = await repository.getStalls();
+    final stall = stalls.first;
+    final products = await repository.getProductsForStall(stall.id);
+
+    final buyerDisplay = _RecordingNotificationDisplay();
+    final buyerTokens = _FakePushTokenGateway();
+    final buyerCoordinator = OrderNotificationCoordinator(
+      repository: repository,
+      cacheService: cacheService,
+      display: buyerDisplay,
+      pushTokenGateway: buyerTokens,
+    );
+
+    final codOrder = OrderModel(
+      id: 'ORD-NOTIF-1',
+      buyerId: 'buyer-notif-1',
+      buyerName: 'Buyer Notif',
+      buyerPhone: '09171230000',
+      stallId: stall.id,
+      stallName: stall.name,
+      items: [OrderItemModel(product: products.first, quantity: 1)],
+      pickupTimeLabel: '',
+      paymentMethod: PaymentMethod.cashOnDelivery,
+      deliveryAddress: '101 Claveria St',
+      createdAt: DateTime(2026, 12, 14),
+    );
+    await repository.placeOrder(codOrder);
+
+    await buyerCoordinator.startForBuyer('buyer-notif-1');
+    await Future<void>.delayed(Duration.zero);
+    expect(buyerTokens.syncedUserIds, ['buyer-notif-1']);
+    expect(buyerDisplay.shown, isEmpty);
+
+    await repository.updateOrder(
+      codOrder.copyWith(status: OrderStatus.outForDelivery),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(buyerDisplay.shown, hasLength(1));
+    expect(
+      buyerDisplay.shown.first.title,
+      'Order ORD-NOTIF-1 is Out for Delivery',
+    );
+    expect(
+      buyerDisplay.shown.first.body,
+      contains('101 Claveria St'),
+    );
+
+    final vendorDisplay = _RecordingNotificationDisplay();
+    final vendorCoordinator = OrderNotificationCoordinator(
+      repository: repository,
+      cacheService: cacheService,
+      display: vendorDisplay,
+    );
+    await vendorCoordinator.startForVendor(
+      userId: 'vendor-user-1',
+      stallId: stall.id,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(vendorDisplay.shown, isEmpty);
+
+    await repository.placeOrder(
+      OrderModel(
+        id: 'ORD-NOTIF-2',
+        buyerId: 'buyer-notif-2',
+        buyerName: 'Second Buyer',
+        buyerPhone: '09179998888',
+        stallId: stall.id,
+        stallName: stall.name,
+        items: [OrderItemModel(product: products.first, quantity: 2)],
+        pickupTimeLabel: '',
+        paymentMethod: PaymentMethod.cashOnDelivery,
+        deliveryAddress: '202 Roxas Ave',
+        createdAt: DateTime(2026, 12, 14),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(vendorDisplay.shown, hasLength(1));
+    expect(vendorDisplay.shown.first.title, 'New COD Order (ORD-NOTIF-2)');
+
+    await buyerCoordinator.stop();
+    await vendorCoordinator.stop();
+  });
 }
 
 Widget _marketBoardApp(_FakeAuthGateway authGateway) {
@@ -834,6 +1129,7 @@ class _FakeFirestoreAdminService extends FirestoreAdminService {
 
 class _FakeAuthGateway implements AuthGateway {
   bool hasUser = false;
+  String? userId = 'test-user-1';
   AuthDestination destination = AuthDestination.buyer;
   String? vendorStallId;
   String? lastSignedInEmail;
@@ -885,10 +1181,66 @@ class _FakeAuthGateway implements AuthGateway {
   Future<bool> hasSignedInUser() async => hasUser;
 
   @override
+  String? get currentUserId => hasUser ? userId : null;
+
+  @override
   Future<String?> getVendorStallId() async => vendorStallId;
 
   @override
   Future<void> signOut() async {
     hasUser = false;
+  }
+}
+
+class _RecordedNotification {
+  const _RecordedNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.payload,
+  });
+
+  final int id;
+  final String title;
+  final String body;
+  final String? payload;
+}
+
+class _RecordingNotificationDisplay implements NotificationDisplay {
+  final List<_RecordedNotification> shown = [];
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    shown.add(
+      _RecordedNotification(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+      ),
+    );
+  }
+}
+
+class _FakePushTokenGateway implements PushTokenGateway {
+  final List<String> syncedUserIds = [];
+
+  @override
+  Future<void> initialize({
+    required void Function(String title, String body, String? payload)
+    onForegroundMessage,
+  }) async {}
+
+  @override
+  Future<void> syncTokenForUser(String uid) async {
+    syncedUserIds.add(uid);
   }
 }

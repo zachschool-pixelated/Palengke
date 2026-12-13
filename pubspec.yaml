@@ -45,6 +45,8 @@ dependencies:
   image_picker: ^1.2.4
   cloudinary_public: ^0.23.1
   dio: ^5.11.1
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
