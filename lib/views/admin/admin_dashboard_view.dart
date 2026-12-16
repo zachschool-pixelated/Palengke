@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,7 +7,7 @@ import '../../models/stall_model.dart';
 import '../../models/vendor_application_model.dart';
 import '../../services/firebase_auth_service.dart';
 import '../../services/firestore_admin_service.dart';
-import '../../services/notification_service.dart';
+import '../widgets/floating_pill_nav_bar.dart';
 import 'admin_activity_view.dart';
 import 'admin_applications_view.dart';
 import 'admin_overview_view.dart';
@@ -122,6 +121,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     final pages = [
       AdminOverviewView(
         summary: _overview,
+        applications: _applications,
+        stalls: _stalls,
         onSectionSelected: _selectSection,
       ),
       AdminApplicationsView(
@@ -139,78 +140,54 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
         title: Text('Admin • ${_titles[_selectedIndex]}'),
         actions: [
           IconButton(
+            tooltip: 'Profile',
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.profile),
+            icon: const Icon(Icons.person_outline),
+          ),
+          IconButton(
             tooltip: 'Refresh',
             onPressed: _refresh,
             icon: const Icon(Icons.refresh),
           ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      drawer: NavigationDrawer(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          Navigator.pop(context);
-          _selectSection(index);
-        },
-        children: const [
-          Padding(
-            padding: EdgeInsets.fromLTRB(28, 16, 16, 10),
-            child: Text('Admin tools'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            label: Text('Overview'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.fact_check_outlined),
-            label: Text('Applications'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.people_outline),
-            label: Text('Users'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.storefront_outlined),
-            label: Text('Stalls'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.bar_chart),
-            label: Text('Reports'),
-          ),
-          NavigationDrawerDestination(
-            icon: Icon(Icons.history),
-            label: Text('Activity'),
-          ),
         ],
       ),
       body: IndexedStack(index: _selectedIndex, children: pages),
-    );
-  }
-
-  Future<void> _signOut() async {
-    try {
-      await OrderNotificationCoordinator.maybeOf(context)?.stop();
-      if (!mounted) return;
-      await context.read<AuthGateway>().signOut();
-      if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          AppRoutes.login,
-          (_) => false,
-        );
-      }
-    } on FirebaseAuthException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Could not sign out.');
-    }
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      bottomNavigationBar: FloatingPillNavBar(
+        currentIndex: _selectedIndex,
+        items: const [
+          FloatingPillNavItem(
+            icon: Icons.dashboard_outlined,
+            selectedIcon: Icons.dashboard,
+            label: 'Home',
+          ),
+          FloatingPillNavItem(
+            icon: Icons.fact_check_outlined,
+            selectedIcon: Icons.fact_check,
+            label: 'Apps',
+          ),
+          FloatingPillNavItem(
+            icon: Icons.people_outline,
+            selectedIcon: Icons.people,
+            label: 'Users',
+          ),
+          FloatingPillNavItem(
+            icon: Icons.storefront_outlined,
+            selectedIcon: Icons.storefront,
+            label: 'Stalls',
+          ),
+          FloatingPillNavItem(
+            icon: Icons.bar_chart_outlined,
+            selectedIcon: Icons.bar_chart,
+            label: 'Reports',
+          ),
+          FloatingPillNavItem(
+            icon: Icons.history,
+            selectedIcon: Icons.history,
+            label: 'Activity',
+          ),
+        ],
+        onTap: _selectSection,
+      ),
     );
   }
 }

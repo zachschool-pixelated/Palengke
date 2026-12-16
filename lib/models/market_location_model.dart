@@ -8,6 +8,8 @@ class MarketLocationModel {
   final String code;
   final String name;
 
+  Map<String, dynamic> toJson() => {'code': code, 'name': name};
+
   factory MarketLocationModel.fromJson(Map<String, dynamic> json) {
     final code = (json['code'] ?? '').toString().trim();
     final name = (json['name'] ?? '').toString().trim();

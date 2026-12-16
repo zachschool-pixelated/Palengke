@@ -67,6 +67,10 @@ service cloud.firestore {
       allow update: if admin()
         || (ownsStall(stallId)
           && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['isOpen'])
+          && request.resource.data.isOpen is bool)
+        || (ownsStall(stallId)
+          && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['imageUrl', 'imageStoragePath'])
           && (
             !request.resource.data.keys()
@@ -127,6 +131,9 @@ service cloud.firestore {
         && request.resource.data.id == orderId
         && request.resource.data.buyerId == request.auth.uid
         && request.resource.data.status == 'pending'
+        && request.resource.data.serviceFee == 5.0
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
         && request.resource.data.stallId is string
         && exists(
           /databases/$(database)/documents/stalls/$(request.resource.data.stallId)

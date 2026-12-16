@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/constants/app_constants.dart';
@@ -18,6 +20,7 @@ class OrderController extends ChangeNotifier {
 
   final MarketRepository _repository;
   final LocalCacheService _cacheService;
+  final Random _random = Random();
 
   StallModel? _activeStall;
   final List<OrderItemModel> _cartItems = [];
@@ -35,6 +38,14 @@ class OrderController extends ChangeNotifier {
 
   int get totalItemCount =>
       _cartItems.fold(0, (sum, item) => sum + item.quantity);
+
+  /// Returns the current basket quantity for [productId], or 0 if absent.
+  int quantityForProduct(String productId) {
+    for (final item in _cartItems) {
+      if (item.product.id == productId) return item.quantity;
+    }
+    return 0;
+  }
 
   double get subtotal =>
       _cartItems.fold(0.0, (sum, item) => sum + item.lineTotal);
@@ -92,6 +103,12 @@ class OrderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearCart() {
+    _cartItems.clear();
+    _activeStall = null;
+    notifyListeners();
+  }
+
   Future<OrderModel?> submitPreOrder(
     UserModel buyer, {
     String? deliveryAddress,
@@ -111,7 +128,7 @@ class OrderController extends ChangeNotifier {
     notifyListeners();
     try {
       final order = OrderModel(
-        id: 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        id: 'ORD-${DateTime.now().millisecondsSinceEpoch}-${_random.nextInt(9000) + 1000}',
         buyerId: buyer.id,
         buyerName: buyer.name,
         buyerPhone: _paymentMethod.isDelivery
@@ -145,6 +162,9 @@ class OrderController extends ChangeNotifier {
   Stream<OrderModel?> watchOrder(String orderId) =>
       _repository.watchOrder(orderId);
 
+  Stream<List<OrderModel>> watchOrdersForBuyer(String buyerId) =>
+      _repository.watchOrdersForBuyer(buyerId);
+
   Future<void> syncLastConfirmedOrder(OrderModel updated) async {
     if (_lastConfirmedOrder?.id == updated.id &&
         _lastConfirmedOrder?.status == updated.status) {
@@ -157,6 +177,14 @@ class OrderController extends ChangeNotifier {
 
   Future<void> loadLastPickupStub() async {
     _lastConfirmedOrder = await _cacheService.loadLastPickupStub();
+    notifyListeners();
+  }
+
+  Future<void> resetSession() async {
+    _cartItems.clear();
+    _activeStall = null;
+    _lastConfirmedOrder = null;
+    await _cacheService.clearUserSessionCache();
     notifyListeners();
   }
 }

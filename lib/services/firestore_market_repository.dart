@@ -48,6 +48,11 @@ class FirestoreMarketRepository implements MarketRepository {
   }
 
   @override
+  Future<void> deleteProduct(String productId) async {
+    await _db.collection('products').doc(productId).delete();
+  }
+
+  @override
   Future<void> placeOrder(OrderModel order) async {
     final orderRef = _db.collection('orders').doc(order.id);
     await _db.runTransaction((transaction) async {

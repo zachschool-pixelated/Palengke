@@ -12,6 +12,7 @@ abstract class MarketRepository {
   Future<List<StallModel>> getStalls();
   Future<List<ProductModel>> getProductsForStall(String stallId);
   Future<void> upsertProduct(ProductModel product);
+  Future<void> deleteProduct(String productId);
   Future<void> placeOrder(OrderModel order);
   Future<List<OrderModel>> getOrdersForStall(String stallId);
   Stream<List<OrderModel>> watchOrdersForStall(String stallId);
@@ -194,6 +195,11 @@ class InMemoryMarketRepository implements MarketRepository {
     } else {
       _products.add(product);
     }
+  }
+
+  @override
+  Future<void> deleteProduct(String productId) async {
+    _products.removeWhere((p) => p.id == productId);
   }
 
   @override

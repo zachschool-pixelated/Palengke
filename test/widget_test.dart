@@ -25,9 +25,11 @@ import 'package:palengkego/services/notification_service.dart';
 import 'package:palengkego/services/psgc_api_service.dart';
 import 'package:palengkego/services/stall_image_service.dart';
 import 'package:palengkego/views/admin/admin_dashboard_view.dart';
+import 'package:palengkego/views/buyer/buyer_orders_view.dart';
 import 'package:palengkego/views/buyer/cart_checkout_view.dart';
 import 'package:palengkego/views/buyer/market_board_view.dart';
 import 'package:palengkego/views/buyer/order_confirmation_view.dart';
+import 'package:palengkego/views/profile/profile_view.dart';
 import 'package:palengkego/views/buyer/stall_detail_view.dart';
 import 'package:palengkego/views/vendor/vendor_inventory_view.dart';
 import 'package:palengkego/views/vendor/vendor_packing_checklist_view.dart';
@@ -449,24 +451,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Admin • ${entry.value}'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Open navigation menu'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Overview'));
+      await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
     }
 
-    for (final section in [
-      'Applications',
-      'Users',
-      'Stalls',
-      'Reports',
-      'Activity',
-    ]) {
-      await tester.tap(find.byTooltip('Open navigation menu'));
+    for (final entry in {
+      'Apps': 'Applications',
+      'Users': 'Users',
+      'Stalls': 'Stalls',
+      'Reports': 'Reports',
+      'Activity': 'Activity',
+    }.entries) {
+      await tester.tap(find.text(entry.key));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(section));
-      await tester.pumpAndSettle();
-      expect(find.text('Admin • $section'), findsOneWidget);
+      expect(find.text('Admin • ${entry.value}'), findsOneWidget);
     }
   });
 
@@ -725,7 +723,7 @@ void main() {
     expect(AppRoutes.homeFor(AuthDestination.buyer), AppRoutes.marketBoard);
     expect(
       AppRoutes.homeFor(AuthDestination.vendor),
-      AppRoutes.vendorInventory,
+      AppRoutes.vendorDashboard,
     );
     expect(AppRoutes.homeFor(AuthDestination.admin), AppRoutes.adminDashboard);
   });
@@ -1007,10 +1005,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(buyerDisplay.shown, hasLength(1));
-    expect(
-      buyerDisplay.shown.first.title,
-      'Order ORD-NOTIF-1 is Out for Delivery',
-    );
+    expect(buyerDisplay.shown.first.title, 'Out for delivery!');
     expect(
       buyerDisplay.shown.first.body,
       contains('101 Claveria St'),
@@ -1047,10 +1042,243 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(vendorDisplay.shown, hasLength(1));
-    expect(vendorDisplay.shown.first.title, 'New COD Order (ORD-NOTIF-2)');
+    expect(vendorDisplay.shown.first.title, 'New COD order from Second Buyer');
+    expect(vendorDisplay.shown.first.body, contains('1 item •'));
 
     await buyerCoordinator.stop();
     await vendorCoordinator.stop();
+  });
+
+  testWidgets('sign out prompts for confirmation and resets buyer session', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final stalls = await repository.getStalls();
+    final products = await repository.getProductsForStall(stalls.first.id);
+    final authGateway = _FakeAuthGateway()..hasUser = true;
+    final orderController = OrderController(
+      repository: repository,
+      cacheService: LocalCacheService(),
+    )..addToCart(stalls.first, products.first);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          ChangeNotifierProvider(
+            create: (_) => StallBoardController(
+              repository: repository,
+              psgcApiService: _FakePsgcApiService(),
+            ),
+          ),
+          ChangeNotifierProvider.value(value: orderController),
+        ],
+        child: MaterialApp(
+          routes: {
+            AppRoutes.login: (_) => const Scaffold(body: Text('Login Screen')),
+            AppRoutes.profile: (_) => const ProfileView(),
+          },
+          home: const MarketBoardView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(authGateway.hasUser, isTrue);
+    expect(orderController.totalItemCount, 1);
+
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign Out').last);
+    await tester.pumpAndSettle();
+
+    expect(authGateway.hasUser, isFalse);
+    expect(orderController.totalItemCount, 0);
+    expect(find.text('Login Screen'), findsOneWidget);
+  });
+
+  test('OrderController generates distinct IDs for rapid back-to-back orders', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final stall = (await repository.getStalls()).first;
+    final product = (await repository.getProductsForStall(stall.id)).first;
+    final controller = OrderController(
+      repository: repository,
+      cacheService: LocalCacheService(),
+    );
+    const buyer = UserModel(
+      id: 'buyer-rapid',
+      name: 'Rapid Buyer',
+      phoneNumber: '09170000001',
+      role: UserRole.buyer,
+    );
+
+    controller.addToCart(stall, product);
+    final first = await controller.submitPreOrder(buyer);
+    controller.addToCart(stall, product);
+    final second = await controller.submitPreOrder(buyer);
+
+    expect(first, isNotNull);
+    expect(second, isNotNull);
+    expect(first!.id, isNot(second!.id));
+  });
+
+  testWidgets('BuyerOrdersView lists buyer orders and opens live stub', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = InMemoryMarketRepository();
+    final authGateway = _FakeAuthGateway()
+      ..hasUser = true
+      ..userId = 'buyer-sample';
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          ChangeNotifierProvider(
+            create: (_) => OrderController(
+              repository: repository,
+              cacheService: LocalCacheService(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          onGenerateRoute: AppRoutes.onGenerateRoute,
+          home: const BuyerOrdersView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("Ate Maria's Fresh Gulay"), findsOneWidget);
+    expect(find.textContaining('#1001'), findsOneWidget);
+
+    await tester.tap(find.textContaining('#1001'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pickup Confirmation Stub'), findsOneWidget);
+  });
+
+  testWidgets('VendorInventoryView supports editing and deleting products', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const stall = StallModel(
+      id: 'stall-1',
+      vendorId: 'vendor-1',
+      name: "Ate Maria's Fresh Gulay",
+      section: MarketSection.vegetables,
+      marketName: 'Bankerohan Public Market',
+      city: 'City of Davao',
+      barangay: 'Poblacion District (Bankerohan)',
+    );
+    final repository = InMemoryMarketRepository();
+    final authGateway = _FakeAuthGateway()..vendorStallId = stall.id;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthGateway>.value(value: authGateway),
+          Provider<StallImageService>.value(
+            value: _FakeStallImageService(stall),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => VendorController(
+              repository: repository,
+              cacheService: LocalCacheService(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const VendorInventoryView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final editBtn = find.byTooltip('Edit Kangkong (Fresh Bundle)');
+    await tester.scrollUntilVisible(
+      editBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(editBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(editBtn);
+    await tester.pumpAndSettle();
+
+    final saveBtn = find.text('Save Changes');
+    await tester.scrollUntilVisible(
+      saveBtn,
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(saveBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Item: Kangkong (Fresh Bundle)'), findsOneWidget);
+    expect(saveBtn, findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Product Name (e.g. Talong)'),
+      'Kangkong Organic',
+    );
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+
+    final deleteBtn = find.byTooltip('Delete Kangkong Organic');
+    await tester.scrollUntilVisible(
+      deleteBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(deleteBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Kangkong Organic'), findsOneWidget);
+    await tester.tap(deleteBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete product?'), findsOneWidget);
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kangkong Organic'), findsNothing);
+  });
+
+  test('StallBoardController falls back to cached PSGC locations offline', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cacheService = LocalCacheService();
+    final repository = InMemoryMarketRepository();
+    final psgcService = _ToggleFailPsgcApiService();
+    final controller = StallBoardController(
+      repository: repository,
+      psgcApiService: psgcService,
+      cacheService: cacheService,
+    );
+
+    await controller.initializeBoard();
+    expect(controller.cities.map((c) => c.name), ['City of Davao']);
+    expect(controller.locationError, isNull);
+
+    psgcService.shouldFail = true;
+    final offlineController = StallBoardController(
+      repository: repository,
+      psgcApiService: psgcService,
+      cacheService: cacheService,
+    );
+    await offlineController.initializeBoard();
+
+    expect(offlineController.cities.map((c) => c.name), ['City of Davao']);
+    expect(offlineController.locationError, isNull);
   });
 }
 
@@ -1084,6 +1312,19 @@ class _FakePsgcApiService extends PsgcApiService {
     String? regionCode,
     String? provinceCode,
   }) async => const [];
+}
+
+class _ToggleFailPsgcApiService extends PsgcApiService {
+  bool shouldFail = false;
+
+  @override
+  Future<List<MarketLocationModel>> fetchCities({
+    String? regionCode,
+    String? provinceCode,
+  }) async {
+    if (shouldFail) throw StateError('Network offline');
+    return const [MarketLocationModel(code: '1130700000', name: 'City of Davao')];
+  }
 }
 
 class _FakeStallImageService extends StallImageService {

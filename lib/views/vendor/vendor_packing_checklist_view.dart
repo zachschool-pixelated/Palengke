@@ -1,13 +1,15 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/vendor_controller.dart';
-import '../../core/routes/app_routes.dart';
 import '../../models/order_model.dart';
 import '../../services/firebase_auth_service.dart';
 import '../../services/notification_service.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/floating_pill_nav_bar.dart';
+
+enum _ChecklistFilter { toPack, completed, all }
 
 /// Core Feature 3: Vendor Packing Checklist and Order Management.
 class VendorPackingChecklistView extends StatefulWidget {
@@ -22,6 +24,8 @@ class _VendorPackingChecklistViewState
     extends State<VendorPackingChecklistView> {
   String? _stallId;
   String? _loadError;
+  _ChecklistFilter _filter = _ChecklistFilter.toPack;
+  final Set<String> _updatingOrderIds = {};
 
   @override
   void initState() {
@@ -63,6 +67,27 @@ class _VendorPackingChecklistViewState
     }
   }
 
+  Future<void> _runOrderUpdate(
+    BuildContext context,
+    VendorController vendor,
+    String orderId,
+    Future<bool> Function() action,
+  ) async {
+    setState(() => _updatingOrderIds.add(orderId));
+    try {
+      final succeeded = await action();
+      if (!succeeded && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(vendor.loadError ?? 'Could not update order.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingOrderIds.remove(orderId));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vendor = context.watch<VendorController>();
@@ -73,40 +98,15 @@ class _VendorPackingChecklistViewState
         title: const BrandedAppBarTitle(title: 'Vendor Packing Checklist'),
         actions: [
           IconButton(
-            tooltip: 'Manage Daily Prices',
-            icon: const Icon(Icons.inventory_2_outlined),
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.vendorInventory),
-          ),
-          IconButton(
             tooltip: 'Refresh Orders',
             icon: const Icon(Icons.refresh),
             onPressed: stallId == null
                 ? null
                 : () => vendor.loadVendorWorkspace(stallId),
           ),
-          IconButton(
-            tooltip: 'Sign Out',
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              try {
-                await OrderNotificationCoordinator.maybeOf(context)?.stop();
-                if (!context.mounted) return;
-                await context.read<AuthGateway>().signOut();
-                if (context.mounted) {
-                  Navigator.pushReplacementNamed(context, AppRoutes.login);
-                }
-              } on FirebaseAuthException catch (error) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(firebaseAuthErrorMessage(error))),
-                  );
-                }
-              }
-            },
-          ),
         ],
       ),
+      bottomNavigationBar: const VendorFloatingNavBar(currentIndex: 2),
       body: _loadError != null
           ? Center(child: Text(_loadError!))
           : stallId == null || vendor.isLoading
@@ -131,28 +131,110 @@ class _VendorPackingChecklistViewState
                       ? const Center(
                           child: Text('No morning pre-orders received yet.'),
                         )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: vendor.incomingOrders.length,
-                          itemBuilder: (context, orderIdx) {
-                            final order = vendor.incomingOrders[orderIdx];
-                            return _OrderChecklistCard(
-                              order: order,
-                              onToggleItem: (itemIdx, checked) {
-                                vendor.toggleOrderItemPacked(
-                                  orderId: order.id,
-                                  itemIndex: itemIdx,
-                                  isPacked: checked,
-                                );
-                              },
-                              onMarkReady: () {
-                                vendor.markOrderReady(order.id);
-                              },
-                              onMarkCompleted: () {
-                                vendor.markOrderCompleted(order.id);
-                              },
-                            );
-                          },
+                      : Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final option in _ChecklistFilter.values)
+                                      ChoiceChip(
+                                        label: Text(switch (option) {
+                                          _ChecklistFilter.toPack =>
+                                            'To Pack (${vendor.incomingOrders.where((o) => o.status != OrderStatus.completed).length})',
+                                          _ChecklistFilter.completed =>
+                                            'Completed (${vendor.incomingOrders.where((o) => o.status == OrderStatus.completed).length})',
+                                          _ChecklistFilter.all =>
+                                            'All (${vendor.incomingOrders.length})',
+                                        }),
+                                        selected: _filter == option,
+                                        onSelected: (_) =>
+                                            setState(() => _filter = option),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Builder(
+                                builder: (context) {
+                                  final filtered = vendor.incomingOrders.where((
+                                    order,
+                                  ) {
+                                    switch (_filter) {
+                                      case _ChecklistFilter.toPack:
+                                        return order.status !=
+                                            OrderStatus.completed;
+                                      case _ChecklistFilter.completed:
+                                        return order.status ==
+                                            OrderStatus.completed;
+                                      case _ChecklistFilter.all:
+                                        return true;
+                                    }
+                                  }).toList();
+                                  if (filtered.isEmpty) {
+                                    return const Center(
+                                      child: Text(
+                                        'No orders in this checklist view.',
+                                      ),
+                                    );
+                                  }
+                                  return RefreshIndicator(
+                                    onRefresh: () =>
+                                        vendor.loadVendorWorkspace(stallId),
+                                    child: ListView.builder(
+                                      padding: const EdgeInsets.all(12),
+                                      itemCount: filtered.length,
+                                      itemBuilder: (context, orderIdx) {
+                                        final order = filtered[orderIdx];
+                                        return _OrderChecklistCard(
+                                          order: order,
+                                          isUpdating: _updatingOrderIds
+                                              .contains(order.id),
+                                          onToggleItem: (itemIdx, checked) {
+                                            _runOrderUpdate(
+                                              context,
+                                              vendor,
+                                              order.id,
+                                              () => vendor.toggleOrderItemPacked(
+                                                orderId: order.id,
+                                                itemIndex: itemIdx,
+                                                isPacked: checked,
+                                              ),
+                                            );
+                                          },
+                                          onMarkReady: () {
+                                            _runOrderUpdate(
+                                              context,
+                                              vendor,
+                                              order.id,
+                                              () => vendor.markOrderReady(
+                                                order.id,
+                                              ),
+                                            );
+                                          },
+                                          onMarkCompleted: () {
+                                            _runOrderUpdate(
+                                              context,
+                                              vendor,
+                                              order.id,
+                                              () => vendor.markOrderCompleted(
+                                                order.id,
+                                              ),
+                                            );
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                 ),
               ],
@@ -164,12 +246,14 @@ class _VendorPackingChecklistViewState
 class _OrderChecklistCard extends StatelessWidget {
   const _OrderChecklistCard({
     required this.order,
+    required this.isUpdating,
     required this.onToggleItem,
     required this.onMarkReady,
     required this.onMarkCompleted,
   });
 
   final OrderModel order;
+  final bool isUpdating;
   final void Function(int itemIndex, bool checked) onToggleItem;
   final VoidCallback onMarkReady;
   final VoidCallback onMarkCompleted;
@@ -192,7 +276,7 @@ class _OrderChecklistCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${order.buyerName} (${order.id})',
+                    '${order.buyerName} • ${order.shortRef}',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
@@ -212,30 +296,56 @@ class _OrderChecklistCard extends StatelessWidget {
                 ),
               ],
             ),
-            Text(
-              isCod
-                  ? 'COD Delivery • ${order.deliveryAddress ?? 'Address not provided'}${order.buyerPhone.isNotEmpty ? ' • ${order.buyerPhone}' : ''}'
-                  : 'Pickup: ${order.pickupTimeLabel} • ${order.paymentMethod.label}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (isCod)
-              Text(
-                'Payment: ${order.paymentMethod.label}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
             const SizedBox(height: 6),
-            Text(
-              'Packed $packedCount of ${order.items.length} items',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+            _metaRow(
+              theme,
+              isCod ? Icons.local_shipping_outlined : Icons.schedule_outlined,
+              isCod
+                  ? 'COD Delivery • ${order.deliveryAddress ?? 'Address not provided'}'
+                  : 'Pickup: ${order.pickupTimeLabel}',
+            ),
+            if (order.buyerPhone.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _metaRow(theme, Icons.phone_outlined, order.buyerPhone),
+            ],
+            const SizedBox(height: 4),
+            _metaRow(
+              theme,
+              Icons.payments_outlined,
+              order.paymentMethod.label,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Packed $packedCount of ${order.items.length} items',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'Total: ₱${order.totalAmount.toStringAsFixed(2)}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: order.items.isEmpty
+                    ? 0
+                    : packedCount / order.items.length,
+                minHeight: 6,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
               ),
             ),
-            const Divider(height: 16),
+            const Divider(height: 18),
             ...List.generate(order.items.length, (idx) {
               final item = order.items[idx];
               return CheckboxListTile(
@@ -246,7 +356,7 @@ class _OrderChecklistCard extends StatelessWidget {
                   '${item.quantity} ${item.product.unitLabel} — ${item.product.name}',
                 ),
                 subtitle: Text('₱${item.lineTotal.toStringAsFixed(2)}'),
-                onChanged: isDispatched
+                onChanged: (isDispatched || isUpdating)
                     ? null
                     : (checked) => onToggleItem(idx, checked ?? false),
               );
@@ -255,14 +365,20 @@ class _OrderChecklistCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: (!isDispatched && order.allItemsPacked)
+                onPressed: (!isDispatched && order.allItemsPacked && !isUpdating)
                     ? onMarkReady
                     : null,
-                icon: Icon(
-                  isCod
-                      ? Icons.delivery_dining_outlined
-                      : Icons.notifications_active_outlined,
-                ),
+                icon: isUpdating && !isDispatched
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        isCod
+                            ? Icons.delivery_dining_outlined
+                            : Icons.notifications_active_outlined,
+                      ),
                 label: Text(
                   isCompleted
                       ? 'Order Completed'
@@ -281,8 +397,14 @@ class _OrderChecklistCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: onMarkCompleted,
-                  icon: const Icon(Icons.check_circle_outline),
+                  onPressed: isUpdating ? null : onMarkCompleted,
+                  icon: isUpdating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check_circle_outline),
                   label: Text(
                     isCod ? 'Mark as Delivered' : 'Mark as Picked Up',
                   ),
@@ -292,6 +414,31 @@ class _OrderChecklistCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _metaRow(ThemeData theme, IconData icon, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(
+            icon,
+            size: 15,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

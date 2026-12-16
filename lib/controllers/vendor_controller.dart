@@ -108,54 +108,94 @@ class VendorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleOrderItemPacked({
+  Future<void> deleteProduct({
+    required String stallId,
+    required String productId,
+  }) async {
+    await _repository.deleteProduct(productId);
+    _inventory = await _repository.getProductsForStall(stallId);
+    notifyListeners();
+  }
+
+  Future<void> resetSession() async {
+    await _ordersSubscription?.cancel();
+    _ordersSubscription = null;
+    _watchedStallId = null;
+    _inventory = [];
+    _incomingOrders = [];
+    _loadError = null;
+    _isUsingCachedOrders = false;
+    await _cacheService.clearUserSessionCache();
+    notifyListeners();
+  }
+
+  Future<bool> toggleOrderItemPacked({
     required String orderId,
     required int itemIndex,
     required bool isPacked,
   }) async {
     final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
-    if (orderIdx < 0) return;
+    if (orderIdx < 0 || _incomingOrders[orderIdx].isDispatchedOrCompleted) {
+      return false;
+    }
 
-    final order = _incomingOrders[orderIdx];
-    if (order.isDispatchedOrCompleted) return;
-
-    final updatedItems = List.of(order.items);
-    updatedItems[itemIndex] =
-        updatedItems[itemIndex].copyWith(isPacked: isPacked);
-
-    final updatedOrder = order.copyWith(
-      items: updatedItems,
-      status: OrderStatus.packing,
-    );
-
-    _incomingOrders[orderIdx] = updatedOrder;
-    notifyListeners();
-    await _repository.updateOrder(updatedOrder);
-    await _cacheService.cacheOrders(_incomingOrders);
+    return _applyOrderUpdate(orderId, (order) {
+      final updatedItems = List.of(order.items);
+      updatedItems[itemIndex] =
+          updatedItems[itemIndex].copyWith(isPacked: isPacked);
+      return order.copyWith(
+        items: updatedItems,
+        status: OrderStatus.packing,
+      );
+    });
   }
 
-  Future<void> markOrderReady(String orderId) async {
-    final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
-    if (orderIdx < 0) return;
-
-    final order = _incomingOrders[orderIdx];
-    final updatedOrder = order.copyWith(status: order.readyStatus);
-    _incomingOrders[orderIdx] = updatedOrder;
-    notifyListeners();
-    await _repository.updateOrder(updatedOrder);
-    await _cacheService.cacheOrders(_incomingOrders);
+  Future<bool> markOrderReady(String orderId) {
+    return _applyOrderUpdate(
+      orderId,
+      (order) => order.copyWith(status: order.readyStatus),
+    );
   }
 
-  Future<void> markOrderCompleted(String orderId) async {
-    final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
-    if (orderIdx < 0) return;
-
-    final updatedOrder = _incomingOrders[orderIdx].copyWith(
-      status: OrderStatus.completed,
+  Future<bool> markOrderCompleted(String orderId) {
+    return _applyOrderUpdate(
+      orderId,
+      (order) => order.copyWith(status: OrderStatus.completed),
     );
+  }
+
+  Future<bool> _applyOrderUpdate(
+    String orderId,
+    OrderModel Function(OrderModel current) transform,
+  ) async {
+    final orderIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
+    if (orderIdx < 0) return false;
+
+    final previous = _incomingOrders[orderIdx];
+    final updatedOrder = transform(previous);
     _incomingOrders[orderIdx] = updatedOrder;
+    _loadError = null;
     notifyListeners();
-    await _repository.updateOrder(updatedOrder);
-    await _cacheService.cacheOrders(_incomingOrders);
+
+    try {
+      await _repository.updateOrder(updatedOrder);
+      await _cacheService.cacheOrders(_incomingOrders);
+      return true;
+    } on FirebaseException catch (error) {
+      _rollbackOrder(orderId, previous, error.message ?? 'Could not update order.');
+      return false;
+    } on Exception catch (error) {
+      _rollbackOrder(orderId, previous, error.toString());
+      return false;
+    }
+  }
+
+  void _rollbackOrder(String orderId, OrderModel previous, String message) {
+    final currentIdx = _incomingOrders.indexWhere((o) => o.id == orderId);
+    if (currentIdx >= 0) {
+      _incomingOrders[currentIdx] = previous;
+    }
+    _loadError = message;
+    notifyListeners();
   }
 }

@@ -20,11 +20,13 @@ class AdminMetricList extends StatelessWidget {
     required this.title,
     required this.items,
     this.footnote,
+    this.extraSections = const [],
   });
 
   final String title;
   final List<AdminMetricItem> items;
   final String? footnote;
+  final List<Widget> extraSections;
 
   @override
   Widget build(BuildContext context) {
@@ -39,51 +41,82 @@ class AdminMetricList extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          child: Column(
-            children: [
-              for (var index = 0; index < items.length; index++) ...[
-                ListTile(
-                  onTap: items[index].onTap,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      items[index].icon,
-                      color: theme.colorScheme.onPrimaryContainer,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(items[index].label),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+        GridView.builder(
+          itemCount: items.length,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            mainAxisExtent: 120,
+          ),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return Card(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: item.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        items[index].value,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              color: theme.colorScheme.onPrimaryContainer,
+                              size: 18,
+                            ),
+                          ),
+                          if (item.onTap != null)
+                            Icon(
+                              Icons.chevron_right,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                        ],
                       ),
-                      if (items[index].onTap != null) ...[
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.chevron_right,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-                if (index < items.length - 1)
-                  const Divider(indent: 68, endIndent: 12),
-              ],
-            ],
-          ),
+              ),
+            );
+          },
         ),
+        ...extraSections,
         if (footnote != null) ...[
           const SizedBox(height: 12),
           Text(

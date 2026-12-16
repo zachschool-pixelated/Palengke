@@ -2,14 +2,12 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'controllers/auth_controller.dart';
 import 'controllers/order_controller.dart';
 import 'controllers/stall_board_controller.dart';
 import 'controllers/vendor_controller.dart';
 import 'core/constants/app_constants.dart';
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
-import 'services/auth_service.dart';
 import 'services/firebase_auth_service.dart';
 import 'services/firestore_admin_service.dart';
 import 'services/firestore_market_repository.dart';
@@ -36,7 +34,6 @@ class PalengkeGoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AuthService authService = MockPhoneAuthService();
     final AuthGateway firebaseAuthGateway =
         authGateway ?? FirebaseAuthService();
     final MarketRepository repository =
@@ -81,12 +78,10 @@ class PalengkeGoApp extends StatelessWidget {
         ),
         Provider<PsgcApiService>.value(value: psgcApiService),
         ChangeNotifierProvider(
-          create: (_) => AuthController(authService: authService),
-        ),
-        ChangeNotifierProvider(
           create: (_) => StallBoardController(
             repository: repository,
             psgcApiService: psgcApiService,
+            cacheService: localCacheService,
           ),
         ),
         ChangeNotifierProvider.value(value: orderController),

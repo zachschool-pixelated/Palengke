@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/market_location_model.dart';
 import '../models/order_model.dart';
 
 /// Offline-first local cache using SharedPreferences.
@@ -12,6 +13,7 @@ class LocalCacheService {
   static const String _lastPickupStubKey = 'palengkego_last_pickup_stub_v1';
   static const String _knownOrderStatusesPrefix =
       'palengkego_known_order_statuses_v1_';
+  static const String _psgcCachePrefix = 'palengkego_psgc_v1_';
 
   Future<void> cacheOrders(List<OrderModel> orders) async {
     final prefs = await SharedPreferences.getInstance();
@@ -59,5 +61,32 @@ class LocalCacheService {
     if (raw == null || raw.isEmpty) return {};
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     return decoded.map((key, value) => MapEntry(key, value.toString()));
+  }
+
+  Future<void> clearUserSessionCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_ordersKey);
+    await prefs.remove(_lastPickupStubKey);
+  }
+
+  Future<void> savePsgcLocations(
+    String key,
+    List<MarketLocationModel> locations,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$_psgcCachePrefix$key',
+      jsonEncode(locations.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<List<MarketLocationModel>> loadPsgcLocations(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_psgcCachePrefix$key');
+    if (raw == null || raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .map((e) => MarketLocationModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 }

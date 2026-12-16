@@ -317,23 +317,72 @@ class AdminOverviewSummary {
   final int ordersToday;
 }
 
+class AdminStallSales {
+  const AdminStallSales({
+    required this.stallName,
+    required this.orderCount,
+    required this.sales,
+  });
+
+  final String stallName;
+  final int orderCount;
+  final double sales;
+}
+
 class AdminReportSummary {
   const AdminReportSummary({
     required this.orderCount,
     required this.completedOrders,
     required this.pendingOrders,
     required this.completedSales,
+    this.serviceFeeRevenue = 0.0,
+    this.paymentCounts = const {},
+    this.topStalls = const [],
   });
 
   final int orderCount;
   final int completedOrders;
   final int pendingOrders;
   final double completedSales;
+  final double serviceFeeRevenue;
+  final Map<PaymentMethod, int> paymentCounts;
+  final List<AdminStallSales> topStalls;
+
+  double get completionRate =>
+      orderCount == 0 ? 0.0 : completedOrders / orderCount;
 
   factory AdminReportSummary.fromOrders(List<OrderModel> orders) {
     final completed = orders
         .where((order) => order.status == OrderStatus.completed)
         .toList();
+    final paymentCounts = <PaymentMethod, int>{};
+    for (final order in orders) {
+      paymentCounts[order.paymentMethod] =
+          (paymentCounts[order.paymentMethod] ?? 0) + 1;
+    }
+
+    final stallBuckets =
+        <String, ({String name, int count, double sales})>{};
+    for (final order in completed) {
+      final prev = stallBuckets[order.stallId];
+      stallBuckets[order.stallId] = (
+        name: order.stallName,
+        count: (prev?.count ?? 0) + 1,
+        sales: (prev?.sales ?? 0.0) + order.totalAmount,
+      );
+    }
+    final topStalls =
+        stallBuckets.values
+            .map(
+              (b) => AdminStallSales(
+                stallName: b.name,
+                orderCount: b.count,
+                sales: b.sales,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.sales.compareTo(a.sales));
+
     return AdminReportSummary(
       orderCount: orders.length,
       completedOrders: completed.length,
@@ -344,6 +393,12 @@ class AdminReportSummary {
         0,
         (total, order) => total + order.totalAmount,
       ),
+      serviceFeeRevenue: completed.fold(
+        0,
+        (total, order) => total + order.serviceFee,
+      ),
+      paymentCounts: paymentCounts,
+      topStalls: topStalls.take(5).toList(),
     );
   }
 }

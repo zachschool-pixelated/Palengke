@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../controllers/order_controller.dart';
 import '../../controllers/stall_board_controller.dart';
 import '../../core/routes/app_routes.dart';
+import '../../models/product_model.dart';
 import '../../models/stall_model.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/market_section_badge.dart';
@@ -29,9 +30,51 @@ class _StallDetailViewState extends State<StallDetailView> {
   void initState() {
     super.initState();
     if (!widget.stall.isOpen) return;
+    _isLoadingProducts = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadProducts();
     });
+  }
+
+  Future<void> _handleAddToCart(
+    OrderController orderCtrl,
+    ProductModel product,
+  ) async {
+    final activeStall = orderCtrl.activeStall;
+    if (activeStall != null &&
+        activeStall.id != widget.stall.id &&
+        orderCtrl.totalItemCount > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Start a new basket?'),
+          content: Text(
+            'Your basket has items from ${activeStall.name}. '
+            'Replace them with ${product.name} from ${widget.stall.name}?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Keep Current'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Replace Basket'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    orderCtrl.addToCart(widget.stall, product);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Added ${product.name} to pre-order.'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
   }
 
   Future<void> _loadProducts() async {
@@ -70,10 +113,13 @@ class _StallDetailViewState extends State<StallDetailView> {
         children: [
           Stack(
             children: [
-              StallImageView(
-                stall: widget.stall,
-                height: 190,
-                borderRadius: BorderRadius.zero,
+              Hero(
+                tag: 'stall-image-${widget.stall.id}',
+                child: StallImageView(
+                  stall: widget.stall,
+                  height: 190,
+                  borderRadius: BorderRadius.zero,
+                ),
               ),
               if (!widget.stall.isOpen)
                 Positioned(
@@ -172,7 +218,11 @@ class _StallDetailViewState extends State<StallDetailView> {
                     ),
                   )
                 : _isLoadingProducts
-                ? const Center(child: CircularProgressIndicator())
+                ? ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: 4,
+                    itemBuilder: (context, index) => const _ProductSkeletonCard(),
+                  )
                 : products.isEmpty
                 ? const Center(child: Text('No morning items posted yet.'))
                 : ListView.builder(
@@ -183,15 +233,11 @@ class _StallDetailViewState extends State<StallDetailView> {
                       return ProductPriceCard(
                         product: product,
                         canOrder: widget.stall.isOpen,
-                        onAddToCart: () {
-                          orderCtrl.addToCart(widget.stall, product);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Added ${product.name} to pre-order.'),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        },
+                        quantityInCart: orderCtrl.quantityForProduct(product.id),
+                        onIncrement: () => orderCtrl.updateQuantity(product.id, 1),
+                        onDecrement: () => orderCtrl.updateQuantity(product.id, -1),
+                        onAddToCart: () =>
+                            _handleAddToCart(orderCtrl, product),
                       );
                     },
                   ),
@@ -217,6 +263,66 @@ class _StallDetailViewState extends State<StallDetailView> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+class _ProductSkeletonCard extends StatelessWidget {
+  const _ProductSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 16,
+                    width: 140,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    height: 14,
+                    width: 90,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    height: 12,
+                    width: 110,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              height: 44,
+              width: 108,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

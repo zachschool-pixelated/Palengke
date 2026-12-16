@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +9,7 @@ import '../../services/firebase_auth_service.dart';
 import '../../services/notification_service.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/category_chip_bar.dart';
+import '../widgets/floating_pill_nav_bar.dart';
 import '../widgets/stall_card.dart';
 
 /// Core Feature 1: Daily Stall and Price Board.
@@ -23,6 +23,7 @@ class MarketBoardView extends StatefulWidget {
 
 class _MarketBoardViewState extends State<MarketBoardView> {
   late final Future<AuthDestination> _authDestination;
+  final _searchCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -40,58 +41,20 @@ class _MarketBoardViewState extends State<MarketBoardView> {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final board = context.watch<StallBoardController>();
-    final orderCtrl = context.watch<OrderController>();
     final stalls = board.filteredStalls;
 
     return Scaffold(
       appBar: AppBar(
         title: const BrandedAppBarTitle(title: 'PalengkeGo Stall Board'),
         actions: [
-          if (orderCtrl.lastConfirmedOrder != null)
-            IconButton(
-              tooltip: orderCtrl.lastConfirmedOrder!.isCashOnDelivery
-                  ? 'Latest Delivery Stub'
-                  : 'Latest Pickup Stub',
-              icon: const Icon(Icons.receipt_long),
-              onPressed: () {
-                Navigator.pushNamed(
-                  context,
-                  AppRoutes.orderConfirmation,
-                  arguments: orderCtrl.lastConfirmedOrder,
-                );
-              },
-            ),
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Pre-Order Basket',
-                icon: const Icon(Icons.shopping_basket_outlined),
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.cartCheckout),
-              ),
-              if (orderCtrl.totalItemCount > 0)
-                Positioned(
-                  right: 6,
-                  top: 6,
-                  child: CircleAvatar(
-                    radius: 9,
-                    backgroundColor:
-                        Theme.of(context).colorScheme.secondaryContainer,
-                    child: Text(
-                      '${orderCtrl.totalItemCount}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.onSecondaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
           FutureBuilder<AuthDestination>(
             future: _authDestination,
             builder: (context, snapshot) {
@@ -106,202 +69,272 @@ class _MarketBoardViewState extends State<MarketBoardView> {
               );
             },
           ),
-          IconButton(
-            tooltip: 'Sign Out',
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              try {
-                await OrderNotificationCoordinator.maybeOf(context)?.stop();
-                if (!context.mounted) return;
-                await context.read<AuthGateway>().signOut();
-                if (context.mounted) {
-                  Navigator.pushReplacementNamed(context, AppRoutes.login);
-                }
-              } on FirebaseAuthException catch (error) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(firebaseAuthErrorMessage(error))),
-                  );
-                }
-              }
-            },
-          ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Find your market',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Browse stalls and morning prices by location.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Search stall, wet market, or section...',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: board.updateSearchQuery,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<MarketLocationModel?>(
-                    initialValue: board.selectedCity,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'PSGC City / Municipality',
-                    ),
-                    items: [
-                      const DropdownMenuItem<MarketLocationModel?>(
-                        value: null,
-                        child: Text('All Cities'),
+      bottomNavigationBar: const BuyerFloatingNavBar(currentIndex: 0),
+      body: RefreshIndicator(
+        onRefresh: board.refreshBoard,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final crossAxisCount = constraints.maxWidth >= 720 ? 3 : 2;
+            final tileWidth =
+                (constraints.maxWidth - 24 - (crossAxisCount - 1) * 10) /
+                crossAxisCount;
+            final textScale = MediaQuery.textScalerOf(
+              context,
+            ).scale(1.0).clamp(1.0, 1.4);
+            final tileExtent = (tileWidth < 220 ? 250.0 : 252.0) * textScale;
+            final openCount = stalls.where((s) => s.isOpen).length;
+
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Find your market',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Browse stalls and morning prices by location.',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
-                      ...board.cities.map(
-                        (city) => DropdownMenuItem<MarketLocationModel?>(
-                          value: city,
-                          child: Text(
-                            city.name,
-                            overflow: TextOverflow.ellipsis,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Search stall, wet market, or section...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: board.searchQuery.isNotEmpty
+                                ? IconButton(
+                                    tooltip: 'Clear search',
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      board.updateSearchQuery('');
+                                    },
+                                  )
+                                : null,
+                          ),
+                          onChanged: board.updateSearchQuery,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<MarketLocationModel?>(
+                                initialValue: board.selectedCity,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'City / Municipality',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<MarketLocationModel?>(
+                                    value: null,
+                                    child: Text('All Cities'),
+                                  ),
+                                  ...board.cities.map(
+                                    (city) =>
+                                        DropdownMenuItem<MarketLocationModel?>(
+                                          value: city,
+                                          child: Text(
+                                            city.name,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                  ),
+                                ],
+                                onChanged: board.isLoadingLocations
+                                    ? null
+                                    : board.selectCity,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DropdownButtonFormField<MarketLocationModel?>(
+                                initialValue: board.selectedBarangay,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Barangay',
+                                ),
+                                disabledHint: const Text('Select city first'),
+                                items: [
+                                  const DropdownMenuItem<MarketLocationModel?>(
+                                    value: null,
+                                    child: Text('All Barangays'),
+                                  ),
+                                  ...board.barangays.map(
+                                    (b) =>
+                                        DropdownMenuItem<MarketLocationModel?>(
+                                          value: b,
+                                          child: Text(
+                                            b.name,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                  ),
+                                ],
+                                onChanged:
+                                    board.selectedCity == null ||
+                                        board.isLoadingLocations
+                                    ? null
+                                    : board.selectBarangay,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (board.isLoadingLocations)
+                        const LinearProgressIndicator(),
+                      if (board.locationError != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  board.locationError!,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: board.isLoadingLocations
+                                    ? null
+                                    : board.retryLocationLoad,
+                                child: const Text('Retry'),
+                              ),
+                            ],
                           ),
                         ),
+                      const SizedBox(height: 10),
+                      CategoryChipBar(
+                        selectedSection: board.selectedSection,
+                        onSelected: board.selectSection,
                       ),
-                    ],
-                    onChanged: board.isLoadingLocations
-                        ? null
-                        : board.selectCity,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonFormField<MarketLocationModel?>(
-                    initialValue: board.selectedBarangay,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Barangay'),
-                    items: [
-                      const DropdownMenuItem<MarketLocationModel?>(
-                        value: null,
-                        child: Text('All Barangays'),
-                      ),
-                      ...board.barangays.map(
-                        (b) => DropdownMenuItem<MarketLocationModel?>(
-                          value: b,
-                          child: Text(b.name, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: Row(
+                          children: [
+                            Text(
+                              'Market stalls',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(width: 8),
+                            if (!board.isLoading)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$openCount open',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],
-                    onChanged: board.isLoadingLocations
-                        ? null
-                        : board.selectBarangay,
                   ),
                 ),
-              ],
-            ),
-          ),
-          if (board.isLoadingLocations) const LinearProgressIndicator(),
-          if (board.locationError != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      board.locationError!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                if (board.isLoading)
+                  SliverPadding(
+                    padding: const EdgeInsets.all(12),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        mainAxisExtent: tileExtent,
                       ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: board.isLoadingLocations
-                        ? null
-                        : board.retryLocationLoad,
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 10),
-          CategoryChipBar(
-            selectedSection: board.selectedSection,
-            onSelected: board.selectSection,
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Market stalls',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          Expanded(
-            child: board.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : stalls.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.storefront_outlined,
-                          size: 36,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(height: 10),
-                        const Text('No matching market stalls found.'),
-                      ],
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => const _StallSkeletonCard(),
+                        childCount: 4,
+                      ),
                     ),
                   )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final crossAxisCount = constraints.maxWidth >= 720
-                          ? 3
-                          : 2;
-                      final tileWidth =
-                          (constraints.maxWidth -
-                              24 -
-                              (crossAxisCount - 1) * 10) /
-                          crossAxisCount;
-                      final tileExtent = tileWidth < 220
-                          ? 270.0
-                          : tileWidth < 300
-                          ? 260.0
-                          : 220.0;
-
-                      return GridView.builder(
-                        padding: const EdgeInsets.all(12),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          mainAxisExtent: tileExtent,
+                else if (stalls.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.storefront_outlined,
+                              size: 40,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text('No matching market stalls found.'),
+                            if (board.hasActiveFilters) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  board.clearFilters();
+                                },
+                                icon: const Icon(Icons.filter_alt_off_outlined),
+                                label: const Text('Clear filters'),
+                              ),
+                            ],
+                          ],
                         ),
-                        itemCount: stalls.length,
-                        itemBuilder: (context, index) {
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.all(12),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        mainAxisExtent: tileExtent,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
                           final stall = stalls[index];
                           return StallCard(
                             stall: stall,
@@ -312,11 +345,67 @@ class _MarketBoardViewState extends State<MarketBoardView> {
                             ),
                           );
                         },
-                      );
-                    },
+                        childCount: stalls.length,
+                      ),
+                    ),
                   ),
-          ),
-        ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _StallSkeletonCard extends StatelessWidget {
+  const _StallSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 72,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              height: 14,
+              width: 110,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              height: 12,
+              width: 75,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const Spacer(),
+            Container(
+              height: 12,
+              width: 90,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

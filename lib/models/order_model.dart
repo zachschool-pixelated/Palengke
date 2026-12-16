@@ -73,6 +73,12 @@ class OrderModel {
   bool get allItemsPacked =>
       items.isNotEmpty && items.every((item) => item.isPacked);
 
+  String get shortRef {
+    final trimmed = id.trim();
+    if (trimmed.length <= 6) return '#$trimmed';
+    return '#${trimmed.substring(trimmed.length - 4)}';
+  }
+
   OrderModel copyWith({
     List<OrderItemModel>? items,
     OrderStatus? status,

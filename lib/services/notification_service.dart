@@ -357,12 +357,11 @@ class OrderNotificationCoordinator {
         for (final order in orders) {
           final isNew = knownOrderIds.add(order.id);
           if (isNew && !isInitialSnapshot) {
+            final (title, body) = buildVendorNewOrderMessage(order);
             await _deliverNotification(
               id: order.id.hashCode,
-              title:
-                  'New ${order.isCashOnDelivery ? 'COD ' : ''}Order (${order.id})',
-              body:
-                  '${order.buyerName} • ${order.items.length} item(s) • ₱${order.totalAmount.toStringAsFixed(2)}',
+              title: title,
+              body: body,
               payload: order.id,
             );
           }
@@ -392,16 +391,30 @@ class OrderNotificationCoordinator {
     );
   }
 
+  static (String, String) buildVendorNewOrderMessage(OrderModel order) {
+    final itemCount = order.items.length;
+    final itemLabel = itemCount == 1 ? '1 item' : '$itemCount items';
+    final fulfillment = order.isCashOnDelivery
+        ? 'Cash on Delivery'
+        : (order.pickupTimeLabel.isNotEmpty ? order.pickupTimeLabel : 'Pickup');
+    return (
+      order.isCashOnDelivery
+          ? 'New COD order from ${order.buyerName}'
+          : 'New order from ${order.buyerName}',
+      '$itemLabel • ₱${order.totalAmount.toStringAsFixed(2)} • $fulfillment',
+    );
+  }
+
   static (String, String) buildBuyerStatusMessage(OrderModel order) {
     switch (order.status) {
       case OrderStatus.pending:
         return (
-          'Order ${order.id} Received',
+          'Order received',
           '${order.stallName} received your order.',
         );
       case OrderStatus.packing:
         return (
-          'Order ${order.id} is Being Packed',
+          'Packing your order',
           '${order.stallName} is preparing your items.',
         );
       case OrderStatus.readyForPickup:
@@ -409,7 +422,7 @@ class OrderNotificationCoordinator {
             ? ' (${order.pickupTimeLabel})'
             : '';
         return (
-          'Order ${order.id} is Ready for Pickup',
+          'Ready for pickup!',
           'Your order from ${order.stallName} is ready at the stall$slotSuffix.',
         );
       case OrderStatus.outForDelivery:
@@ -418,12 +431,12 @@ class OrderNotificationCoordinator {
             ? ' to ${order.deliveryAddress}'
             : '';
         return (
-          'Order ${order.id} is Out for Delivery',
+          'Out for delivery!',
           'Your COD order from ${order.stallName} is on the way$addressSuffix.',
         );
       case OrderStatus.completed:
         return (
-          'Order ${order.id} Completed',
+          'Order completed',
           order.isCashOnDelivery
               ? 'Your COD order from ${order.stallName} has been delivered.'
               : 'Your order from ${order.stallName} has been picked up.',
@@ -445,7 +458,14 @@ class OrderNotificationCoordinator {
     if (messenger != null) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('$title — $body'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(body),
+            ],
+          ),
           duration: const Duration(seconds: 4),
         ),
       );
